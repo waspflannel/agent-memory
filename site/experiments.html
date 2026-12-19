@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Research &amp; Experiments · Cortex</title>
+  <meta name="description" content="Cortex research log: fixed commitments, the 14 evidence-driven experiments, Experiment 01 and Experiment 06 results (hybrid fetch, abstention ablation, and 100k semantic fallback), and result-recording standards.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+  <style>
+    .exp-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .exp-count {
+      font-size: 0.85rem;
+      color: var(--text-3);
+    }
+    .exp-id-cell {
+      white-space: nowrap;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .exp-status-cell {
+      white-space: nowrap;
+    }
+    .exp-note {
+      display: block;
+      margin-top: 0.35rem;
+      font-size: 0.82rem;
+      color: var(--text-3);
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="index.html">
+          <span class="brand-mark">CX</span>
+          <span class="brand-text"><strong>Cortex</strong><span>Memory Framework</span></span>
+        </a>
+        <button class="nav-close" id="nav-close" aria-label="Close navigation">×</button>
+      </div>
+      <div class="sidebar-search">
+        <input type="search" id="site-search" placeholder="Filter sections…" aria-label="Filter sections">
+      </div>
+      <nav class="nav" aria-label="Documentation">
+        <div class="nav-group">
+          <div class="nav-label">Documentation</div>
+          <a class="nav-link" href="index.html">Overview</a>
+          <a class="nav-link" href="architecture.html">Architecture</a>
+          <a class="nav-link" href="binary-format.html">48-Byte Memory Atom</a>
+          <a class="nav-link active" href="experiments.html" aria-current="page">Research &amp; Experiments</a>
+          <a class="nav-link" href="api.html">API &amp; Prototype</a>
+        </div>
+        <div class="nav-group" id="toc-group">
+          <div class="nav-label">On this page</div>
+          <div id="page-toc"></div>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="pill">v0.1 · Prototype</span>
+        <span class="pill pill-accent">Offline-First</span>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="nav-toggle" id="nav-toggle" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb">Cortex / <span>Research &amp; Experiments</span></div>
+        <div class="topbar-meta">Rust + Python · Zero-LLM Core</div>
+      </header>
+
+      <main class="content">
+        <section class="hero">
+          <div class="kicker">Research Log · Evidence-Driven Roadmap</div>
+          <h1>Research &amp; Experiments</h1>
+          <p class="lead">
+            Cortex separates open architectural questions from measured results. Every design choice
+            beyond the five fixed commitments must be earned by a focused build and recorded evidence
+            from <span class="mono">docs/questions.md</span>.
+          </p>
+        </section>
+
+        <section class="section">
+          <h2 id="decision-rule">Decision Rule &amp; Fixed Commitments</h2>
+
+          <div class="callout">
+            <strong>Rule for making decisions.</strong> Protect evidence, ownership and the ability to
+            correct mistakes now. Defer choices that depend on workloads. Record a decision when an
+            experiment can distinguish the alternatives. An inconclusive result stays open.
+          </div>
+
+          <p>
+            Five fixed commitments hold across every experiment. Workloads can reshape storage layouts,
+            index structures, and retrieval heuristics, but they do not relax these boundaries:
+          </p>
+
+          <div class="card-grid">
+            <article class="card">
+              <div class="kicker">Commitment 01</div>
+              <h3>Local, Model-Independent &amp; Offline</h3>
+              <p>
+                Keep the core local, model independent and usable offline. A neural encoder may supply
+                candidates later.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="kicker">Commitment 02</div>
+              <h3>Immutable Evidence &amp; Disposable Indexes</h3>
+              <p>
+                Preserve accepted bytes and origin. Keep derived indexes disposable. A saved suggestion
+                is never permission to execute it.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="kicker">Commitment 03</div>
+              <h3>Host-Enforced Scope Isolation</h3>
+              <p>
+                Separate private and shared scopes. A trusted host controls which session a caller
+                receives.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="kicker">Commitment 04</div>
+              <h3>Owned Portable Format</h3>
+              <p>
+                Own the portable binary representation. Keep the live database layout an implementation
+                detail.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="kicker">Commitment 05</div>
+              <h3>Durable Commit &amp; Explicit Uncertainty</h3>
+              <p>
+                Acknowledge a write only after commit. Reject ambiguous corrections and report missing
+                evidence explicitly.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="status-summary">Current Progress</h2>
+          <p>
+            Experiments 01 and 06 now have recorded evidence in the current <span class="mono">v0.1</span>
+            prototype, alongside the locked-in 48-byte memory atom and derived
+            <span class="mono">CRTXSEM1</span> semantic fallback sidecar.
+          </p>
+
+          <div class="card-grid">
+            <article class="card">
+              <div class="card-meta">
+                <span>Experiment 01</span>
+                <span class="pill pill-live">Completed</span>
+              </div>
+              <h3>Multi-Worker History &amp; Recovery</h3>
+              <p>
+                Completed December 14, 2026. Validated multi-process handoff, idempotent retries,
+                stale-head rejection, scope query filtering, and abrupt-exit recovery on bundled SQLite.
+              </p>
+              <p>
+                <a href="#exp-01-report">Read Experiment 01 Report</a> ·
+                <a href="api.html">Inspect v0.1 API</a>
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta">
+                <span>Experiment 06</span>
+                <span class="pill pill-live">Completed</span>
+              </div>
+              <h3>100k Hybrid Fetch &amp; Semantic Fallback</h3>
+              <p>
+                Completed December 15, 2026. Benchmarked tuned hybrid lexical <span class="mono">fetch(...)</span>,
+                always-guess abstention ablation, and 6-slice 3-mode <span class="mono">potion-base-8M</span>
+                semantic fallback across five 103,900-memory stores.
+              </p>
+              <p>
+                <a href="#exp-06-report">Read Experiment 06 Report</a> ·
+                <a href="binary-format.html#semantic-sidecar">Inspect .sem Sidecar</a>
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta">
+                <span>Binary Representation</span>
+                <span class="pill pill-accent">Spec Locked In</span>
+              </div>
+              <h3>48-Byte Memory Atom</h3>
+              <p>
+                Fixed-size binary record specification locked in to anchor compact memory layout,
+                deterministic bit-mask matching, and portable encoding work.
+              </p>
+              <p>
+                <a href="binary-format.html">Explore 48-Byte Memory Atom</a>
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta">
+                <span>Roadmap</span>
+                <span class="pill">Planned · 12 Remaining</span>
+              </div>
+              <h3>Remaining Experiments</h3>
+              <p>
+                Experiments 02–05 and 07–14 remain planned: from event capture completeness and
+                decision auditability through offline skill learning, portable
+                <span class="mono">.cortex</span> export, recovery guarantees, and five-year scale.
+              </p>
+              <p>
+                <a href="#experiments-matrix">Browse All 14 Experiments</a>
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="experiments-matrix">Questions to Answer by Building</h2>
+          <p>
+            Each row names the build that makes the question answerable. The numbers give a sensible
+            experiment order. Experiments 01 and 06 have recorded evidence in the current prototype.
+          </p>
+
+          <div class="exp-meta">
+            <div class="filter-bar" role="group" aria-label="Filter experiments by status">
+              <button type="button" class="filter-chip active" data-filter="all" aria-pressed="true">All (14)</button>
+              <button type="button" class="filter-chip" data-filter="completed" aria-pressed="false">Completed (2)</button>
+              <button type="button" class="filter-chip" data-filter="in-design" aria-pressed="false">In Design (0)</button>
+              <button type="button" class="filter-chip" data-filter="planned" aria-pressed="false">Planned (12)</button>
+            </div>
+            <div class="exp-count mono" id="exp-count" aria-live="polite">Showing 14 of 14 experiments</div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="experiments-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Status</th>
+                  <th>Open Question</th>
+                  <th>Smallest Experiment</th>
+                  <th>Evidence That Decides</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-status="completed">
+                  <td class="exp-id-cell mono"><a href="#exp-01-report">01</a></td>
+                  <td class="exp-status-cell"><span class="pill pill-live">Completed</span></td>
+                  <td>
+                    Can two workers agree on history after retries, corrections and restarts?
+                    <span class="exp-note">In current prototype · <a href="#exp-01-report">Initial evidence recorded Dec 14, 2026</a></span>
+                  </td>
+                  <td>Give two workers the same starting record. Retry a write, submit a conflicting edit, restart and ask for both views.</td>
+                  <td>One position per accepted event, exact bytes, stale update rejected, old and current values distinguishable. A normal restart alone cannot prove crash safety.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">02</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>
+                    Can the application capture every permitted event?
+                    <span class="exp-note">Next queued workload: tool request + eventual outcome across a restart, independent of any particular host.</span>
+                  </td>
+                  <td>Import a redacted session with tool requests, outcomes, cancellation, duplicates and a missing sequence number. Stop capture mid-action and resume.</td>
+                  <td>Reconcile against the source event IDs. Classify each gap as missing, pending, redacted or intentionally excluded. Distinguish an unknown outcome from failure.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">03</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>What does a decision have to preserve?</td>
+                  <td>Change the model, repository state and policy after a decision. Ask a second agent to explain it using only retained records.</td>
+                  <td>Recover the exact supplied brief, source IDs, constraints, recorded alternatives, stated rationale and result. Flag absent details. Never invent private reasoning.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">04</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Which identity and time model survives renames and late evidence?</td>
+                  <td>Rename a file, reuse its old name for a different file, then insert a late correction.</td>
+                  <td>Resolve the stable entity or abstain. Answer separately what was known by a commit and what applied on a date.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">05</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Can another worker use a correction immediately?</td>
+                  <td>Replay the same blocker while one worker commits the missing prerequisite. Vary reader count and pause background indexing.</td>
+                  <td>Measure commit-to-visibility p99, unnecessary model calls and missed wake-ups. Never suggest a withdrawn action when a required index lags.</td>
+                </tr>
+                <tr data-status="completed">
+                  <td class="exp-id-cell mono"><a href="#exp-06-report">06</a></td>
+                  <td class="exp-status-cell"><span class="pill pill-live">Completed</span></td>
+                  <td>
+                    Which retrieval method earns its cost?
+                    <span class="exp-note">Hybrid <span class="mono">fetch(...)</span>, abstention ablation, and 100k <span class="mono">potion-base-8M</span> semantic fallback · <a href="#exp-06-report">Evidence recorded Dec 15, 2026</a></span>
+                  </td>
+                  <td>Compare exact and lexical search, graph edges, bit masks and an optional encoder on identical held-out queries with similar but invalid choices.</td>
+                  <td>Measure evidence recall, wrong applications, abstentions, task completion, bytes per record and end-to-end latency. Retain the simplest method meeting the budget.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">07</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Can we learn a skill without a model?</td>
+                  <td>Run the workshop demonstration in the brief with independent trials, copied checkpoints, a changed quantity and an unseen condition.</td>
+                  <td>Beat an empty store on actions to success without increasing errors. Count evidence origins, exceptions and model calls. Require zero inference in this experiment.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">08</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>
+                    What belongs in the portable format?
+                    <span class="exp-note">Related locked spec: <a href="binary-format.html">48-Byte Memory Atom</a>.</span>
+                  </td>
+                  <td>Export an authorized subset, transfer to a new store, import twice, change encoders and try a truncated file.</td>
+                  <td>Recover included bytes and origins exactly. No duplicate confirmations, accidental private data, partial imports or incompatible index use. Freeze the layout only after the round trip.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">09</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>What recovery guarantees can we publish?</td>
+                  <td>Interrupt writes and compaction, exhaust disk, corrupt a copy and restore an independent backup. Exercise key loss, rotation and deletion before using private data.</td>
+                  <td>Publish last recoverable position, missing ranges, recovery time and deletion behavior after stale import. Never claim zero loss beyond protected commits.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">10</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Which layout and write strategy work at sustained load?</td>
+                  <td>Replay small events and large repeated states. Compare single commits, grouped commits, block compression and deltas with identical durability.</td>
+                  <td>Report throughput, tail latency, cold reads, total storage including indexes, peak RAM and rebuild time. Change the backend only when profiling identifies the limit.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">11</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Should indexes adapt or remain fixed?</td>
+                  <td>Alternate workloads with different working sets under a fixed RAM budget. Compare a static index against observed-frequency caching and prefetch.</td>
+                  <td>Include maintenance CPU, eviction costs and slowdowns during a workload switch. Keep adaptation only if end-to-end latency improves without quality loss.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">12</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>When is distributed synchronization worth it?</td>
+                  <td>Merge independently edited stores in both orders after an offline interval, a deletion and a permissions change.</td>
+                  <td>Require repeatable authorized results, conflict visibility and no resurrection. Measure manual snapshot transfer before adding a service.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">13</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Does Cortex outlive one application or model?</td>
+                  <td>Run operations, coding and preference scenarios. Switch model providers midway. Repeat with all encoders offline.</td>
+                  <td>A new session resumes from evidence and handles corrections. Record model-dependent failures separately from storage and retrieval failures.</td>
+                </tr>
+                <tr data-status="planned">
+                  <td class="exp-id-cell mono">14</td>
+                  <td class="exp-status-cell"><span class="pill">Planned</span></td>
+                  <td>Can it sustain five years of experience?</td>
+                  <td>Replay a timestamped synthetic lifetime at 1M, 10M and 100M events as hardware permits. Include old questions, conflicting revisions, model changes, transfers and cold starts.</td>
+                  <td>Publish the actual scale reached, oldest versus newest retrieval, correctness, storage growth, peak RAM and restore time. Simulated time does not demonstrate five years of physical retention.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout" id="exp-empty-note" hidden>
+            <strong>No experiments currently marked In Design.</strong> Experiments 01 and 06 are
+            complete, the <a href="binary-format.html">48-Byte Memory Atom specification</a> is
+            locked in, and 12 experiments remain planned (with Experiment 02 queued next).
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="exp-01-report">Experiment 01 Report · December 14, 2026</h2>
+          <div class="pill-row" style="margin-top: 0; margin-bottom: 14px;">
+            <span class="pill pill-live">Completed · Initial Evidence</span>
+            <span class="pill">Question 01</span>
+            <span class="pill">Manual Walkthrough</span>
+          </div>
+          <p>
+            The <a href="api.html#handoff-example">handoff example</a> (<span class="mono">examples/handoff.py</span>)
+            ran twice against one SQLite file. Additional interactive checks used separate local files
+            with synthetic bytes to probe retries, concurrent corrections, scope filtering, and abrupt
+            process termination.
+          </p>
+
+          <h3>Environment &amp; Build</h3>
+          <div class="kv-grid">
+            <div class="kv-item">
+              <span class="kv-label">Date</span>
+              <strong class="kv-value mono">December 14, 2026</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Platform</span>
+              <strong class="kv-value mono">Windows x64</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Python Runtime</span>
+              <strong class="kv-value mono">CPython 3.13</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Rust Toolchain</span>
+              <strong class="kv-value mono">Rust 1.98.1 (local debug build)</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Storage Backend</span>
+              <strong class="kv-value mono">Bundled SQLite (rusqlite 0.44)</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Workload</span>
+              <strong class="kv-value">Two-run handoff + synthetic interactive checks</strong>
+            </div>
+          </div>
+
+          <h3>Observed Results</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>Observed Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Can another process distinguish old and new?</td>
+                  <td>The second launch read the original two-unit report at position 1 and the corrected three-unit report at position 2. It added no reports.</td>
+                </tr>
+                <tr>
+                  <td>Can retrying an old write reverse a correction?</td>
+                  <td>An identical retry returned position 1. Reusing the ID with changed bytes and submitting a stale correction both failed.</td>
+                </tr>
+                <tr>
+                  <td>What if two writers choose the same predecessor?</td>
+                  <td>In a simultaneous two-thread trial using independent sessions, one correction committed at position 2. The other received a stale-head error. The history had two rows including the original.</td>
+                </tr>
+                <tr>
+                  <td>Can a different scope find those events?</td>
+                  <td>Exact lookup and recall returned no match. History was empty. This checks query filtering only.</td>
+                </tr>
+                <tr>
+                  <td>Can the next process recover a committed write after abrupt exit?</td>
+                  <td>The writer exited without normal cleanup immediately after receiving position 3. A fresh process saw all three records including the first payload containing a zero byte and <span class="mono">0xff</span>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="two-col">
+            <div class="callout callout-live">
+              <strong>Provisional decision.</strong> Keep the transactional journal for the next
+              experiment. A linear correction chain works for a single fact with an explicit correction.
+              Independent conflicting observations must be allowed to coexist. Keep them distinct from
+              intentional replacements when designing the next record type.
+            </div>
+
+            <div class="callout callout-warn">
+              <strong>Still open.</strong> Interrupted commits, disk loss, sustained contention, large
+              histories, access enforcement and portable restore remain unproven. No latency or
+              throughput target has been verified.
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="exp-06-report">Experiment 06 Report · December 15, 2026</h2>
+          <div class="pill-row" style="margin-top: 0; margin-bottom: 14px;">
+            <span class="pill pill-live">Completed · 3 Recorded Studies</span>
+            <span class="pill">Question 06</span>
+            <span class="pill pill-accent">100k Scale · 5-Seed Calibrated</span>
+          </div>
+          <p>
+            Measured on Windows x64 (<span class="mono">AMD Ryzen 7 9700X 8-Core</span>, 32 GB RAM)
+            with CPython 3.13.7 and Rust 1.98.1 (<span class="mono">cortex-memory 0.1.0</span>,
+            <span class="mono">-C target-cpu=native</span>, release wheel). Three sequential studies
+            in <span class="mono">docs/questions.md</span> evaluated (1) tuned hybrid lexical
+            <span class="mono">fetch(...)</span>, (2) always-guess abstention ablation, and
+            (3) 6-slice, 3-mode local static semantic fallback (<span class="mono">potion-base-8M</span>
+            256+256 sign bits).
+          </p>
+
+          <h3>Part A · 100k Tuned Hybrid <span class="mono">fetch(...)</span> &amp; Parameter Sweep</h3>
+          <p>
+            Benchmarked on a 103,800-atom store (<span class="mono">100,000</span> background +
+            <span class="mono">3,800</span> planted evaluation atoms across 5 slices &times; 100 queries,
+            plus 5 independent PRNG seeds). Initial Wave 1 measurements exposed three root defects:
+            mutual-neutral <span class="mono">(01, 01)</span> XOR discount (<span class="mono">44.0%</span>
+            OOV FP, <span class="mono">2.0%</span> wrong-action top-1), Stage-1 double widening penalty
+            (<span class="mono">26.0%</span> widened recall), and tier-before-trust ranking
+            (<span class="mono">26.0%</span> LLM shadow error). Switching to branchless active-spot
+            normalization, matched-anchor cardinality Stage-1 bucketing, and trust-first ordering
+            resolved all three.
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Approach (103,800 atoms · 500 queries)</th>
+                  <th>Anchored / Widened</th>
+                  <th>OOV FP / <span class="mono">no_match</span></th>
+                  <th>Wrong-Act Top-1</th>
+                  <th>Actionless Fact / Rule+Exc / Conflict</th>
+                  <th>Busy Hits</th>
+                  <th>LLM Shadow / Fake Conflict</th>
+                  <th>Fast / Fuzzy p95</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>A. Fixed-only (initial raw-spot)</td>
+                  <td class="mono">98.0% / 26.0%</td>
+                  <td class="mono">44.0% / 56.0%</td>
+                  <td class="mono">2.0%</td>
+                  <td class="mono">100% / 100% / 100%</td>
+                  <td class="mono">10.07</td>
+                  <td class="mono">26.0% / 0.0%</td>
+                  <td class="mono">0.002 / 1.26 ms</td>
+                </tr>
+                <tr>
+                  <td>A&prime;. Fixed-only (active-spot)</td>
+                  <td class="mono">70.0% / 52.0%</td>
+                  <td class="mono">0.0% / 100.0%</td>
+                  <td class="mono">0.0%</td>
+                  <td class="mono">100% / 100% / 100%</td>
+                  <td class="mono">2.05</td>
+                  <td class="mono">0.0% / 0.0%</td>
+                  <td class="mono">0.001 / 1.48 ms</td>
+                </tr>
+                <tr>
+                  <td>B. Relative-only (active-spot)</td>
+                  <td class="mono">100.0% / 78.0%</td>
+                  <td class="mono">100.0% / 0.0%</td>
+                  <td class="mono">0.0%</td>
+                  <td class="mono">100% / 100% / 100%</td>
+                  <td class="mono">2.00</td>
+                  <td class="mono">0.0% / 0.0%</td>
+                  <td class="mono">0.006 / 31.08 ms</td>
+                </tr>
+                <tr>
+                  <td><strong>Tuned Hybrid (<span class="mono">FetchConfig::DEFAULT</span>)</strong></td>
+                  <td class="mono"><strong>70.0% / 52.0%</strong></td>
+                  <td class="mono"><strong>0.0% / 100.0%</strong></td>
+                  <td class="mono"><strong>0.0%</strong></td>
+                  <td class="mono"><strong>100% / 100% / 100%</strong></td>
+                  <td class="mono"><strong>2.00</strong></td>
+                  <td class="mono"><strong>0.0% / 0.0%</strong></td>
+                  <td class="mono"><strong>0.001 / 1.54 ms</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Across 5 independent seeds, Tuned Hybrid held <span class="mono">73.2%</span> mean anchored
+            recall and <span class="mono">0.00%</span> OOV false-positive rate across all 4 anchor shapes
+            (<span class="mono">[0.0, 0.0, 0.0, 0.0, 0.0]</span>) while keeping Relative-only's 20&times;
+            fuzzy latency blowup (<span class="mono">31.08 ms</span>) and Fixed-only's busy-subject
+            clutter (<span class="mono">10.07</span> mean hits) eliminated.
+          </p>
+
+          <h3>Part B · Always-Guess (<span class="mono">abstain=false</span>) Abstention Ablation</h3>
+          <div class="two-col">
+            <div class="card">
+              <div class="card-meta"><span>Controlled Ablation</span><span class="pill pill-warn">Reverted After Proof</span></div>
+              <h3>Why Unconditional <span class="mono">no_match</span> Stays</h3>
+              <p>
+                Disabling Stage-1 abstention on the identical 103,800-atom store traded
+                <strong>133 wrong top-1 guesses</strong> (33 wrong paraphrases + 100 OOV hallucinations)
+                for only <strong>+4 extra hits</strong> (<span class="mono">+4.0 pp</span> recall),
+                dropping overall top-hit precision from <strong><span class="mono">99.45%</span></strong>
+                (<span class="mono">361/363</span>) to <strong><span class="mono">73.00%</span></strong>
+                (<span class="mono">365/500</span>) and slowing OOV miss p95 latency ~2.5&times;
+                (<span class="mono">1.10 ms &rarr; 2.81 ms</span>).
+              </p>
+            </div>
+            <div class="card">
+              <div class="card-meta"><span>5-Seed Forced Guesses</span><span class="pill">675 Abstained Queries</span></div>
+              <h3>Tier Accuracy Below the Stage-1 Cutoff</h3>
+              <p>
+                Across 5 seeds (<span class="mono">2,500</span> queries), forced guesses scored only
+                <span class="mono">5.6%</span> accuracy overall (<span class="mono">38/675</span>):
+                <span class="mono">strong</span> <span class="mono">11.5%</span> (<span class="mono">10/87</span>),
+                <span class="mono">partial</span> <span class="mono">4.9%</span> (<span class="mono">28/574</span>),
+                and <span class="mono">weak</span> <strong><span class="mono">0.0%</span></strong>
+                (<span class="mono">0/14</span>). Outside the Stage-1 chance floor,
+                <span class="mono">99%</span> of OOV hallucinations masqueraded as
+                <span class="mono">partial</span>/<span class="mono">strong</span>.
+              </p>
+            </div>
+          </div>
+
+          <h3>Part C · 100k 6-Slice, 3-Mode Semantic Fallback (<span class="mono">potion-base-8M</span>)</h3>
+          <p>
+            Evaluated via <span class="mono">benchmark_fetch_modes(count=100_000, slice_queries=100)</span>
+            over five 103,900-memory stores (<span class="mono">3,000</span> queries across 5 seeds)
+            built from <span class="mono">src/bench_vocab.rs</span>: 8 coherent 32-word English technical
+            domains (<span class="mono">STORE_VOCAB</span>, 256 terms), 1:1 zero-token / zero-4-char-prefix-overlap
+            synonyms (<span class="mono">SYNONYM_MAP</span>, Slice 6), and 128 disjoint OOV terms
+            (<span class="mono">OOV_VOCAB</span>, Slice 2).
+          </p>
+
+          <div class="kv-grid">
+            <div class="kv-item">
+              <span class="kv-label">Single-Write Embed</span>
+              <strong class="kv-value mono">0.80 &mu;s mean · 1.40 &mu;s p95</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">100k Batch .sem Build</span>
+              <strong class="kv-value mono">39.70 ms (0.38 &mu;s/mem)</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">.sem Footprint (103.9k)</span>
+              <strong class="kv-value mono">7.73 MiB RAM · 7.23 MiB disk</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Query Embed / Model RAM</span>
+              <strong class="kv-value mono">~3 &mu;s p95 · 29.49 MiB shared</strong>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Metric (Canonical · 5-Seed Mean in Parentheses)</th>
+                  <th><span class="mono">LexicalOnly</span></th>
+                  <th><span class="mono">HybridFallback</span> (Default)</th>
+                  <th><span class="mono">SemanticOnly</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Slice 1 Lexical Paraphrase — Anchored / Widened</td>
+                  <td class="mono">78.0% / 42.0% (75.2% / 44.4%)</td>
+                  <td class="mono"><strong>98.0% / 96.0%</strong> (93.2% / 93.6%)</td>
+                  <td class="mono">98.0% / 96.0% (98.4% / 95.6%)</td>
+                </tr>
+                <tr>
+                  <td>Slice 1 Lexical Paraphrase — Overall / Top-1</td>
+                  <td class="mono">60.0% / 58.0% (59.8% / 57.8%)</td>
+                  <td class="mono"><strong>97.0% / 76.0%</strong> (93.4% / 72.0%)</td>
+                  <td class="mono">97.0% / 72.0% (97.0% / 70.8%)</td>
+                </tr>
+                <tr>
+                  <td>Slice 6 Zero-Overlap Synonym — Overall / Top-1</td>
+                  <td class="mono">0.0% / 0.0% (0.0% / 0.0%)</td>
+                  <td class="mono">2.0% / 2.0% (3.2% / 2.0%)</td>
+                  <td class="mono">2.0% / 2.0% (3.8% / 2.6%)</td>
+                </tr>
+                <tr>
+                  <td>Combined Paraphrase (Slices 1+6) — Recall / Top-1</td>
+                  <td class="mono">30.0% / 29.0% (29.9% / 28.9%)</td>
+                  <td class="mono"><strong>49.5% / 39.0%</strong> (48.3% / 37.0%)</td>
+                  <td class="mono">49.5% / 37.0% (50.4% / 36.7%)</td>
+                </tr>
+                <tr>
+                  <td>Slice 2 True OOV — FP / <span class="mono">no_match</span></td>
+                  <td class="mono">2.0% / 98.0% (2.4% / 97.6%)</td>
+                  <td class="mono"><strong>2.0% / 98.0%</strong> (<strong>+0.0 pp</strong> sem FP)</td>
+                  <td class="mono"><strong>0.0% / 100.0%</strong> (0.0% / 100.0%)</td>
+                </tr>
+                <tr>
+                  <td>Safety (S3 Wrong-Act / Fact · S4 Exc/Copy/Conf/Hits · S5 LLM)</td>
+                  <td class="mono">0% / 100% · 100%/100%/100%/2.00 · 0%/0%</td>
+                  <td class="mono"><strong>0% / 100% · 100%/100%/100%/2.00 · 0%/0%</strong></td>
+                  <td class="mono">0% / 100% · 100%/100%/100%/2.00 · 0%/0%</td>
+                </tr>
+                <tr>
+                  <td>Top-Hit Precision (600q) / Mean Hits (all / matched)</td>
+                  <td class="mono"><strong>97.55%</strong> (96.35%) · 0.97 / 1.59</td>
+                  <td class="mono">89.79% (88.88%) · 5.21 / 7.43</td>
+                  <td class="mono">89.47% (89.76%) · 8.48 / 12.17</td>
+                </tr>
+                <tr>
+                  <td>Latency p95 — Fast-Lane / Fuzzy Scan</td>
+                  <td class="mono"><strong>0.001 / 0.723 ms</strong> (0.002 / 0.811)</td>
+                  <td class="mono"><strong>0.001 / 0.739 ms</strong> (0.001 / 0.831)</td>
+                  <td class="mono">0.006 / 1.627 ms (0.008 / 1.801)</td>
+                </tr>
+                <tr>
+                  <td>Latency p95 — Fallback Anch / Wide · OOV Miss / Embed</td>
+                  <td class="mono">0.941 / 0.832 · 0.766 / 0.000 ms</td>
+                  <td class="mono">3.211 / 2.035 · 3.148 / 0.003 ms</td>
+                  <td class="mono">1.443 / 1.284 · 1.218 / 0.003 ms</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Recall-vs-False-Positive Cutoff Curve (<span class="mono">HybridFallback</span>)</h3>
+          <p>
+            Sweeping <span class="mono">delta</span> across all five calibrated
+            <span class="mono">sem_fixed_max_*</span> thresholds places <span class="mono">delta = 0</span>
+            <span class="mono">(73, 54, 73, 54, 70)</span> on a sharp Pareto knee: lifting 5-seed
+            Slice 1 recall by <span class="mono">+33.6 pp</span> (<span class="mono">59.8% &rarr; 93.4%</span>)
+            at <span class="mono">+0.00 pp</span> added semantic OOV FP, whereas pushing past
+            <span class="mono">delta = +4</span> rapidly inflates OOV FPs and same-domain hit bloat.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th><span class="mono">delta</span></th>
+                  <th>Cutoffs <span class="mono">(subj, t1, t2, f1, f2)</span></th>
+                  <th>S1 Recall (canon / 5-seed)</th>
+                  <th>S6 Synonym (canon / 5-seed)</th>
+                  <th>S6 Top-1 (canon / 5-seed)</th>
+                  <th>OOV FP (canon / 5-seed)</th>
+                  <th>Top-Hit Prec (canon / 5-seed)</th>
+                  <th>Mean Hits All (canon / 5-seed)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">-12</td>
+                  <td class="mono">(61, 42, 61, 42, 58)</td>
+                  <td class="mono">84.0% / 79.2%</td>
+                  <td class="mono">0.0% / 0.0%</td>
+                  <td class="mono">0.0% / 0.0%</td>
+                  <td class="mono">2.0% / 2.4%</td>
+                  <td class="mono">92.77% / 91.76%</td>
+                  <td class="mono">1.74 / 1.53</td>
+                </tr>
+                <tr>
+                  <td class="mono">-4</td>
+                  <td class="mono">(69, 50, 69, 50, 66)</td>
+                  <td class="mono">95.0% / 91.2%</td>
+                  <td class="mono">0.0% / 0.6%</td>
+                  <td class="mono">0.0% / 0.2%</td>
+                  <td class="mono">2.0% / 2.4%</td>
+                  <td class="mono">92.16% / 90.65%</td>
+                  <td class="mono">3.58 / 3.20</td>
+                </tr>
+                <tr>
+                  <td class="mono"><strong>0</strong></td>
+                  <td class="mono"><strong>(73, 54, 73, 54, 70)</strong></td>
+                  <td class="mono"><strong>97.0% / 93.4%</strong></td>
+                  <td class="mono"><strong>2.0% / 3.2%</strong></td>
+                  <td class="mono"><strong>2.0% / 2.0%</strong></td>
+                  <td class="mono"><strong>2.0% / 2.4%</strong></td>
+                  <td class="mono"><strong>89.79% / 88.88%</strong></td>
+                  <td class="mono"><strong>5.21 / 4.88</strong></td>
+                </tr>
+                <tr>
+                  <td class="mono">+4</td>
+                  <td class="mono">(77, 58, 77, 58, 74)</td>
+                  <td class="mono">98.0% / 93.8%</td>
+                  <td class="mono">11.0% / 8.4%</td>
+                  <td class="mono">9.0% / 5.4%</td>
+                  <td class="mono">6.0% / 5.0%</td>
+                  <td class="mono">85.94% / 84.21%</td>
+                  <td class="mono">7.67 / 7.54</td>
+                </tr>
+                <tr>
+                  <td class="mono">+8</td>
+                  <td class="mono">(81, 62, 81, 62, 78)</td>
+                  <td class="mono">99.0% / 95.0%</td>
+                  <td class="mono">15.0% / 15.4%</td>
+                  <td class="mono">10.0% / 7.8%</td>
+                  <td class="mono">24.0% / 24.0%</td>
+                  <td class="mono">77.82% / 76.61%</td>
+                  <td class="mono">14.32 / 13.50</td>
+                </tr>
+                <tr>
+                  <td class="mono">+12</td>
+                  <td class="mono">(85, 66, 85, 66, 82)</td>
+                  <td class="mono">99.0% / 95.4%</td>
+                  <td class="mono">32.0% / 30.4%</td>
+                  <td class="mono">15.0% / 11.8%</td>
+                  <td class="mono">58.0% / 51.4%</td>
+                  <td class="mono">71.48% / 70.90%</td>
+                  <td class="mono">39.33 / 35.38</td>
+                </tr>
+                <tr>
+                  <td class="mono">+24</td>
+                  <td class="mono">(97, 78, 97, 78, 94)</td>
+                  <td class="mono">99.0% / 95.4%</td>
+                  <td class="mono">64.0% / 65.4%</td>
+                  <td class="mono">15.0% / 11.0%</td>
+                  <td class="mono">99.0% / 98.2%</td>
+                  <td class="mono">65.28% / 64.03%</td>
+                  <td class="mono">1,170.62 / 1,096.15</td>
+                </tr>
+                <tr>
+                  <td class="mono">+100</td>
+                  <td class="mono">(100, 100, 100, 100, 100)</td>
+                  <td class="mono">99.0% / 95.4%</td>
+                  <td class="mono">79.0% / 80.4%</td>
+                  <td class="mono">15.0% / 11.0%</td>
+                  <td class="mono">100.0% / 100.0%</td>
+                  <td class="mono">65.17% / 63.83%</td>
+                  <td class="mono">3,909.76 / 3,917.89</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="two-col">
+            <div class="callout callout-live">
+              <strong>Provisional decision.</strong> Keep <span class="mono">FetchMode::HybridFallback</span>
+              as default with <span class="mono">delta = 0</span> cutoffs
+              (<span class="mono">73 / 54 / 73 / 54 / 70</span>). Lexical hits stay at
+              <span class="mono">0.001 ms</span> fast-lane / <span class="mono">0.74 ms</span> fuzzy
+              with zero embedding tax; fallback rescues <span class="mono">+33.6 pp</span> of Slice 1
+              lexical paraphrases (<span class="mono">+49.2 pp</span> widened) and coherent zero-overlap
+              synonyms (Scenario 8) while adding <span class="mono">0.00%</span> (<span class="mono">0/500</span>)
+              semantic OOV FPs and <span class="mono">0.0%</span> wrong-action top-1 errors. Hard-cap
+              semantic hits at <span class="mono">Partial</span> rather than making
+              <span class="mono">SemanticOnly</span> default.
+            </div>
+
+            <div class="callout callout-warn">
+              <strong>Honest limitations &amp; still open.</strong>
+              (1) <em>Hard jargon 1-bit ceiling:</em> 1:1 <span class="mono">STORE_VOCAB &harr; SYNONYM_MAP</span>
+              sign distances have <span class="mono">p50 = 90</span>, overlapping the 100k OOV collision
+              tail (<span class="mono">59–75</span>) and capping Slice 6 recall at <span class="mono">3.2%</span>
+              at <span class="mono">delta = 0</span>; closing that gap at &lt;1% FP needs a contextual
+              encoder or higher-precision (<span class="mono">int8</span>/<span class="mono">f32</span>)
+              reranker.
+              (2) <em>Sibling-verb &amp; negation blindness:</em> static averaging cannot separate
+              <span class="mono">"charged"</span> vs <span class="mono">"replaced"</span>
+              (<span class="mono">a_norm = 39</span>) or <span class="mono">"replaced"</span> vs
+              <span class="mono">"did not replace"</span> (<span class="mono">a_norm = 23</span>).
+              (3) <em>1-token OOV floor:</em> unseen identifiers collapse to generic WordPiece subwords
+              (100k OOV min <span class="mono">55–59</span>), pinning single-band cutoffs to <span class="mono">54</span>.
+              (4) <em>Per-write sidecar rewrite:</em> <span class="mono">.sem</span> currently rewrites
+              the full file (<span class="mono">7.23 MiB</span> at 100k) per write; append-only/batched
+              flushing remains future work.
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="recording-results">How to Record a Result</h2>
+          <p>
+            Every experiment entry appended to <span class="mono">docs/questions.md</span> must follow
+            a consistent discipline so later builds can audit what was actually measured versus what
+            remains a design target.
+          </p>
+
+          <div class="two-col">
+            <div class="card">
+              <h3>Required Fields</h3>
+              <ul>
+                <li><strong>Date</strong> and <strong>Question ID</strong> (<span class="mono">01</span>–<span class="mono">14</span>)</li>
+                <li><strong>Workload</strong> (exact script, corpus, or synthetic sequence)</li>
+                <li><strong>Hardware</strong> and <strong>Build</strong> (OS, CPU/disk if relevant, compiler/runtime versions, debug vs. release)</li>
+                <li><strong>Competing approaches</strong> evaluated side by side</li>
+                <li><strong>Observation</strong> (exact measured outcomes, not summaries)</li>
+                <li><strong>Limitations</strong> (what the run did not prove)</li>
+                <li><strong>Next decision</strong> (keep, revise, or leave open)</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h3>Recording Standards</h3>
+              <ul>
+                <li><strong>Keep targets separate from measurements.</strong> Engineering targets in the architecture brief are not measured performance.</li>
+                <li><strong>Preserve failures.</strong> Negative and inconclusive runs stay in the log so the same dead end is not re-tested.</li>
+                <li><strong>Evidence leads architecture.</strong> Change <span class="mono">docs/CORTEX.md</span> only when recorded evidence changes a design choice.</li>
+                <li><strong>Next workload focus (Experiment 02):</strong> Capture a permitted tool request and its eventual result, including a restart between the two, kept independent of any particular host so another host can use the same contract.</li>
+              </ul>
+            </div>
+          </div>
+
+          <h3>Entry Template</h3>
+          <pre><code>### &lt;ID&gt; · &lt;Month Day, Year&gt; · &lt;Short title&gt;
+
+&lt;Workload description, hardware, OS, runtime/toolchain versions, build mode, and competing approaches.&gt;
+
+| Question | Observed result |
+| --- | --- |
+| &lt;Specific falsifiable check&gt; | &lt;Measured outcome with exact counts, positions, or error behavior&gt; |
+
+**Provisional decision.** &lt;What stays, what changes, or why the question stays open.&gt;
+
+**Still open.** &lt;Explicit limitations, unmeasured targets, and failure modes not exercised.&gt;</code></pre>
+        </section>
+
+        <footer class="page-footer">
+          <span>Source: <span class="mono">cortex/docs/questions.md</span></span>
+          <div class="page-footer-links">
+            <a href="binary-format.html">← 48-Byte Memory Atom</a>
+            <a href="api.html">API &amp; Prototype →</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var chips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-filter]'));
+      var rows = Array.prototype.slice.call(document.querySelectorAll('#experiments-table tbody tr[data-status]'));
+      var tableWrap = document.getElementById('experiments-table') && document.getElementById('experiments-table').closest('.table-wrap');
+      var emptyNote = document.getElementById('exp-empty-note');
+      var countEl = document.getElementById('exp-count');
+      var total = rows.length;
+      var activeFilter = 'all';
+
+      function applyFilter(filter) {
+        activeFilter = filter;
+        var visible = 0;
+        rows.forEach(function (row) {
+          var match = filter === 'all' || row.getAttribute('data-status') === filter;
+          row.hidden = !match;
+          if (match) {
+            visible += 1;
+          }
+        });
+
+        if (tableWrap) {
+          tableWrap.hidden = visible === 0;
+        }
+
+        if (emptyNote) {
+          emptyNote.hidden = visible > 0;
+        }
+
+        if (countEl) {
+          countEl.textContent = 'Showing ' + visible + ' of ' + total + ' experiments';
+        }
+
+        chips.forEach(function (chip) {
+          var isActive = chip.getAttribute('data-filter') === filter;
+          chip.classList.toggle('active', isActive);
+          chip.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+      }
+
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          applyFilter(chip.getAttribute('data-filter') || 'all');
+        });
+      });
+
+      var searchInput = document.getElementById('site-search');
+      if (searchInput) {
+        searchInput.addEventListener('input', function () {
+          if (!searchInput.value.trim() && activeFilter !== 'all') {
+            applyFilter(activeFilter);
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

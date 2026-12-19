@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture · Cortex Documentation</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="index.html">
+          <span class="brand-mark">CX</span>
+          <span class="brand-text"><strong>Cortex</strong><span>Memory Framework</span></span>
+        </a>
+        <button class="nav-close" id="nav-close" aria-label="Close navigation">×</button>
+      </div>
+      <div class="sidebar-search">
+        <input type="search" id="site-search" placeholder="Filter sections…" aria-label="Filter sections">
+      </div>
+      <nav class="nav" aria-label="Documentation">
+        <div class="nav-group">
+          <div class="nav-label">Documentation</div>
+          <a class="nav-link" href="index.html">Overview</a>
+          <a class="nav-link" href="architecture.html">Architecture</a>
+          <a class="nav-link" href="binary-format.html">48-Byte Memory Atom</a>
+          <a class="nav-link" href="experiments.html">Research &amp; Experiments</a>
+          <a class="nav-link" href="api.html">API &amp; Prototype</a>
+        </div>
+        <div class="nav-group" id="toc-group">
+          <div class="nav-label">On this page</div>
+          <div id="page-toc"></div>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="pill">v0.1 · Prototype</span>
+        <span class="pill pill-accent">Offline-First</span>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="nav-toggle" id="nav-toggle" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb">Cortex / <span>Architecture</span></div>
+        <div class="topbar-meta">Rust + Python · Zero-LLM Core</div>
+      </header>
+
+      <main class="content">
+        <header class="hero">
+          <div class="kicker">
+            <span class="status-dot accent"></span>
+            <span>Architecture Decision · December 14, 2026 · Technical Reference</span>
+          </div>
+          <h1>Cortex Architecture</h1>
+          <p class="lead">
+            Complete technical reference derived from <code>cortex/docs/CORTEX.md</code>. Defines component ownership,
+            authoritative storage vs. derived views, the offline learning loop, fast read/write paths, collective ancestry,
+            the portable <code>.cortex</code> snapshot format, reliability invariants, proposed engineering targets, and
+            the December 2026 research synthesis.
+          </p>
+          <div class="pill-row">
+            <span class="pill">Embedded Core</span>
+            <span class="pill">Optional Cognitive Layer</span>
+            <span class="pill pill-live">Works With All Models Off</span>
+            <span class="pill pill-warn">Design Reference · Targets Unmeasured</span>
+          </div>
+        </header>
+
+        <!-- 1. Component Responsibilities -->
+        <section class="section" aria-labelledby="components">
+          <h2 id="components">Component Responsibilities</h2>
+          <p>
+            Cortex enforces a strict separation between evidence preservation, pattern extraction, model reasoning, and
+            live action execution. Every component has an explicit boundary; neither the memory core nor the optional
+            cognitive layer ever executes actions or alters host policy.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Component</th>
+                  <th>Responsibility</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Host application</strong></td>
+                  <td>Decide what may be recorded or shared, supply live state and identity, execute actions, and check outcomes.</td>
+                </tr>
+                <tr>
+                  <td><strong>Memory core</strong></td>
+                  <td>Persist events, serve exact and approximate queries, enforce scope, and trace results back to evidence.</td>
+                </tr>
+                <tr>
+                  <td><strong>Optional cognitive layer</strong></td>
+                  <td>Compare outcomes, propose conditional rules, discover skills, track uncertainty, and recommend experiments within a compute budget.</td>
+                </tr>
+                <tr>
+                  <td><strong>LLM, when present</strong></td>
+                  <td>Reason about unfamiliar situations, request more evidence, and propose hypotheses.</td>
+                </tr>
+                <tr>
+                  <td><strong>Optional neural encoder</strong></td>
+                  <td>Find related experiences when wording or representation differs. It supplies candidates; exact records determine quantities, scope, and applicability.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">
+            <strong>First deliverable scope:</strong> A local Rust library with a Python SDK, one writer per store, concurrent
+            readers, deterministic retrieval, and a compact context builder—plus one complete offline learning example that
+            exports a skill, imports it into a fresh store, and handles a changed condition. The host agent calls the library in
+            process, and a searchable wiki presents the same evidence to humans. Network services, custom model training,
+            and distributed execution wait until a real workload needs them.
+          </div>
+        </section>
+
+        <!-- 2. What the Framework Stores -->
+        <section class="section" aria-labelledby="data-model">
+          <h2 id="data-model">What the Framework Stores</h2>
+          <p>
+            Cortex supports episodic, factual, procedural, associative, temporal, and investigative memory over a single
+            evidence base. All five record types refer back to the same underlying event records.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Record</th>
+                  <th>Contents</th>
+                  <th>Use</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Event</strong></td>
+                  <td>Stable ID, scope, agent, run, observation time, commit order, parent events, exact accepted payload, and attachment references</td>
+                  <td>Replay and independent verification</td>
+                </tr>
+                <tr>
+                  <td><strong>Claim</strong></td>
+                  <td>Subject, relationship, value, conditions, validity interval, status, and supporting or opposing event IDs</td>
+                  <td>Exact facts and changing beliefs</td>
+                </tr>
+                <tr>
+                  <td><strong>Experience</strong></td>
+                  <td>Situation, intention, action, outcome, cost, and source events</td>
+                  <td>Find similar successes and failures</td>
+                </tr>
+                <tr>
+                  <td><strong>Procedure</strong></td>
+                  <td>Preconditions, steps, expected effects, known failure modes, and evidence</td>
+                  <td>Reuse a skill when the situation fits</td>
+                </tr>
+                <tr>
+                  <td><strong>Question</strong></td>
+                  <td>An unknown, contradiction, or missing observation and the evidence needed to settle it</td>
+                  <td>Direct the next investigation</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-meta"><span>SOURCE OF TRUTH</span><span class="pill pill-live">Authoritative</span></div>
+              <h3>Event Journal &amp; Disposable Views</h3>
+              <p>
+                <strong>The event journal is authoritative.</strong> Claims, search indexes, summaries, and human-facing
+                wiki pages are disposable derived views that can always be rebuilt from retained events. Human edits are
+                stored as attributed events so view rebuilds preserve every correction.
+              </p>
+              <p style="margin-top:8px;">
+                Every record captures <strong>bitemporal time</strong>: both when something happened and when the system
+                learned about it, ensuring a late report never silently reverses a newer fact.
+              </p>
+            </div>
+            <div class="card">
+              <div class="card-meta"><span>ATOMIC KNOWLEDGE</span><span class="pill pill-accent">Correctable Unit</span></div>
+              <h3>Conditional Claims &amp; Packed Symbols</h3>
+              <p>
+                The smallest independently correctable unit of knowledge is a <strong>conditional claim</strong>—for example,
+                “Station A uses two units per job when running recipe R,” carrying its own identity, typed quantity, unit,
+                conditions, and evidence links. Updating a quantity invalidates dependent procedures without rewriting a
+                full document.
+              </p>
+              <p style="margin-top:8px;">
+                Internally, packed integer IDs reference shared symbols; portable exports embed the dictionary required to
+                interpret them. See <a href="binary-format.html">48-Byte Memory Atom</a> for the packed record layout.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Offline Learning Loop -->
+        <section class="section" aria-labelledby="offline-learning">
+          <h2 id="offline-learning">Learning With All Models Offline</h2>
+          <p>
+            The host supplies typed observations, stable entity references, the actions actually attempted, and a way to
+            recognize outcomes—explicitly distinguishing <em>missing observations</em> from <em>observed zeroes</em>.
+            When only free text is supplied, the core still archives, indexes, and retrieves it; deriving reliable domain
+            rules from arbitrary prose requires additional interpretation.
+          </p>
+
+          <h3>From One Transition to a Reusable Skill</h3>
+          <ol class="step-list">
+            <li>
+              <span class="step-num">1</span>
+              <div><strong>Observe.</strong> Match a before-state, an action, and a settled after-state by attempt ID. Record failures, partial results, and ambiguous changes while keeping unrelated simultaneous activity visible.</div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div><strong>Compare.</strong> Compute typed differences. If input falls by two and output rises by one, record both observations—treating the action as one candidate explanation rather than proof.</div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div><strong>Group.</strong> Collect comparable attempts by action, target, relevant conditions, and environment. Deduplicate common origins and keep success, failure, and inconclusive counts separate.</div>
+            </li>
+            <li>
+              <span class="step-num">4</span>
+              <div><strong>Challenge.</strong> Search for a counterexample. If the outcome also occurs without the action, keep the causal claim open and request a comparison from the host that varies one suspected condition.</div>
+            </li>
+            <li>
+              <span class="step-num">5</span>
+              <div><strong>Generalize.</strong> Identify short repeated sequences that achieve the same verified effect. Replace incidental instance IDs with roles grounded in the host's vocabulary while keeping quantities, preconditions, and stopping conditions explicit.</div>
+            </li>
+            <li>
+              <span class="step-num">6</span>
+              <div><strong>Promote.</strong> Apply the host's evidence policy across independent observations. Publish a candidate procedure with applicability, known exceptions, and source events. Only host-approved procedures become recommendations.</div>
+            </li>
+            <li>
+              <span class="step-num">7</span>
+              <div><strong>Revise.</strong> When a counterexample arrives, narrow the rule, suspend its use, or split it by condition. Keep prior decisions explainable, recompute affected recommendations, and notify subscribers.</div>
+            </li>
+          </ol>
+          <p>
+            Cross-entity transfer stays grounded: if a mill and a furnace share “load input, start, wait, collect,” Cortex
+            may propose that pattern for a third machine, but the host must verify that each action and expected effect
+            actually exists there before applying it.
+          </p>
+
+          <h3>Uncertainty &amp; Evidence States</h3>
+          <p>
+            Evidence quality stays explicit: direct observation, copied testimony, source-derived hints, and model
+            suggestions carry distinct weight. <strong>A hundred copies of one event still represent one origin.</strong>
+            When only part of the evidence is authorized for a caller, answers respect that scope.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Evidence State</th>
+                  <th>What the Caller Gets</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="pill">No observation</span></td>
+                  <td>The missing fact and any known way to observe it</td>
+                </tr>
+                <tr>
+                  <td><span class="pill pill-accent">Candidate</span></td>
+                  <td>The proposed relationship and the next comparison that could challenge it</td>
+                </tr>
+                <tr>
+                  <td><span class="pill pill-live">Supported in context</span></td>
+                  <td>Conditions, independent origins, recent outcomes, and applicable steps</td>
+                </tr>
+                <tr>
+                  <td><span class="pill pill-warn">Disputed</span></td>
+                  <td>Both sides, the conditions that differ, and the smallest useful follow-up experiment</td>
+                </tr>
+                <tr>
+                  <td><span class="pill">Superseded</span></td>
+                  <td>The replacement for current use and the older evidence for historical queries</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Background Consolidation</h3>
+          <div class="card">
+            <p>
+              The foreground records events and updates immediate lookup state. A <strong>resumable background worker</strong>
+              operates within host-supplied time, CPU, and memory budgets to mine patterns, review exceptions, compress
+              closed segments, and refresh indexes.
+            </p>
+            <ul style="margin-top:8px;">
+              <li><strong>Commit-checkpointed &amp; idempotent:</strong> Progress saves by commit position; reprocessing an interval must yield identical evidence counts.</li>
+              <li><strong>Foreground-first:</strong> Automatically pauses when foreground latency rises or the host withdraws the compute budget.</li>
+              <li><strong>Advisory only:</strong> The worker may recommend follow-up experiments, while the host owns scheduling, execution, permissions, and cost limits.</li>
+              <li><strong>Graceful degradation:</strong> Disabling the worker leaves the journal, existing knowledge, and deterministic queries completely usable.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 4. Fast Reads and Writes -->
+        <section class="section" aria-labelledby="performance-architecture">
+          <h2 id="performance-architecture">How Reads and Writes Stay Fast</h2>
+
+          <h3>Write Once, Learn Asynchronously</h3>
+          <ol class="step-list">
+            <li>
+              <span class="step-num">1</span>
+              <div><strong>Policy &amp; idempotency.</strong> Enforce collection policy and scope. Use <code>(origin, scope, event_id)</code> as the idempotency key: retrying with identical bytes returns the original receipt; reusing an ID with different content is rejected.</div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div><strong>Transactional append.</strong> Append the event and its idempotency entry in one embedded storage transaction. Batch concurrent commits behind a shared storage flush. Default writes return only after durable commit; any future buffered mode must distinguish queued work from a durable receipt.</div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div><strong>Immediate visibility.</strong> Expose committed records through a small in-memory index at once and return a commit position so callers can request reads at least that fresh via <code>min_commit</code>.</div>
+            </li>
+            <li>
+              <span class="step-num">4</span>
+              <div><strong>Asynchronous derivation.</strong> Build claims, binary signatures, procedures, and summaries in the background. Model inference and Markdown rendering never sit on the durable write path.</div>
+            </li>
+            <li>
+              <span class="step-num">5</span>
+              <div><strong>Immutable snapshots &amp; compaction.</strong> Publish immutable, memory-mapped snapshots. Readers combine a consistent snapshot with subsequent deltas. Compact old segments losslessly and retire them only after verification and reader release.</div>
+            </li>
+          </ol>
+          <div class="callout callout-warn">
+            <strong>Lag &amp; safety contract:</strong> Expose indexing lag explicitly. A read with <code>min_commit</code>
+            must include changes through that position or report that it is behind. If a correction is still being indexed,
+            withhold affected recommendations until validity is checked. Apply backpressure or reject writes when storage
+            is full—never acknowledge a dropped event.
+          </div>
+
+          <h3>Let the Query Choose the Representation</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Question</th>
+                  <th>Fast Path</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>What happened in run 47?</td>
+                  <td>Event ID and time indexes into compressed journal blocks</td>
+                </tr>
+                <tr>
+                  <td>What produces this result?</td>
+                  <td>Integer IDs and forward and reverse graph edges</td>
+                </tr>
+                <tr>
+                  <td>Which procedures fit the current facts?</td>
+                  <td>Bitmap intersections followed by exact quantity, range, and permission checks</td>
+                </tr>
+                <tr>
+                  <td>Have we seen something similar?</td>
+                  <td>Packed binary signatures ranked by bit differences, followed by exact checks and reranking</td>
+                </tr>
+                <tr>
+                  <td>What should the model see?</td>
+                  <td>A small evidence bundle with applicable claims, exceptions, procedures, and source IDs under a token budget</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Share immutable indexes across local readers while keeping live task state private. Cache by scope, relevant
+            revisions, and query inputs so a single new observation does not invalidate every agent's work. Always measure
+            a contiguous scan before introducing complex index structures.
+          </p>
+
+          <h3>A Bounded Working Set Over a Growing History</h3>
+          <div class="two-col">
+            <div class="card">
+              <h4>Hot Tier &amp; Archival</h4>
+              <p>
+                Keep active goals and subscriptions in RAM, and memory-map frequently used graph edges, bitmaps, and
+                procedure indexes into shared read-only pages. Pack older events into independently decompressible blocks
+                with a direct record directory. Move cold blocks to an archive only when configured by the owner and
+                verified; report unavailable archives explicitly.
+              </p>
+            </div>
+            <div class="card">
+              <h4>Lossless Deltas &amp; Deduplication</h4>
+              <p>
+                Store repeated state as deltas whenever reconstruction is byte-exact, bounding delta chain lengths with
+                full checkpoints. Deduplicate identical payload bytes within an authorized scope while preserving each
+                event's identity, timing, and origin. Verify full reconstructability before retiring a block, and measure
+                lookup cost for the oldest event alongside the newest.
+              </p>
+            </div>
+          </div>
+
+          <h3>Binary Retrieval &amp; Optional Neural Encoders</h3>
+          <div class="two-col">
+            <div class="card">
+              <div class="card-meta"><span>DETERMINISTIC + BINARY</span><span class="pill pill-accent">32 MB / 1M sigs</span></div>
+              <h3>Binary Signatures</h3>
+              <ul>
+                <li>Start with deterministic feature masks for structured observations; evaluate separate similarity-preserving encoders for situation, intent, and outcome.</li>
+                <li>Standard content hashes deduplicate exact bytes and are unsuitable for semantic proximity. Every encoding carries a stable ID so unrelated bit positions are never compared.</li>
+                <li>Rank pairs by Hamming distance (<code>popcount(a ^ b)</code>) and partition multi-band bit indexes at scale. Keep exact values, exceptions, and evidence separately addressable.</li>
+                <li>One million 256-bit signatures occupy <strong>32 MB</strong> before IDs, indexes, and payloads. Report total disk, resident memory, and consolidation peak RAM separately.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="card-meta"><span>OPTIONAL ACCELERATION</span><span class="pill">Deadline-Bounded</span></div>
+              <h3>Where a Neural Encoder Earns Its Place</h3>
+              <ul>
+                <li>Default retrieval relies on exact IDs, lexical search, graph relationships, and feature masks. Free text stays searchable without any extractor.</li>
+                <li>Compute stored embeddings asynchronously. At query time, run an optional query encoder inside the caller's deadline in parallel with deterministic search; if unavailable or slow, return deterministic results and report which paths ran.</li>
+                <li>Retain original text and facts so any replacement encoder can rebuild its index without rewriting history.</li>
+                <li>Benchmark against the deterministic baseline first; consider a small local reranker before training a custom encoder. Distinguish retrieval exposure from measured outcome effect.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Collective Learning & Reactive Memory -->
+        <section class="section" aria-labelledby="collective-learning">
+          <h2 id="collective-learning">Collective Learning &amp; Origin Ancestry</h2>
+          <p>
+            Every agent contributes observations tagged with a stable origin and ancestry. A shared writer merges evidence
+            in commit order and tracks <strong>independent observations</strong>—recording which agents inherited the same
+            checkpoint or copied another report. Replaying a discovery a thousand times never inflates it into a thousand
+            independent confirmations.
+          </p>
+          <div class="two-col">
+            <div class="card">
+              <h4>Shared Scope Governance</h4>
+              <p>
+                Only approved shared scopes participate in collective recall. The host defines the evidence threshold needed
+                to promote a hypothesis, preserves counterexamples, and separates diverging conditions (for instance, a
+                procedure that succeeds on one build and fails on another). Conflicting evidence surfaces as uncertainty
+                paired with a concrete question a fresh agent can investigate.
+              </p>
+            </div>
+            <div class="card">
+              <h4>Reactive Memory &amp; Blocked Decisions</h4>
+              <p>
+                Long-running hosts can register unresolved questions with <code>subscribe(filter, after_commit)</code>
+                once polling becomes expensive. Tasks wake on changed evidence, timers, new instructions, or explicit
+                exploration—rechecking live observations before acting. Missed notifications remain recoverable by reading
+                from the last commit position.
+              </p>
+            </div>
+          </div>
+          <p>
+            In a multi-agent host, an agent waiting on a missing prerequisite can register its blocker once; when a peer discovers the
+            prerequisite, Cortex surfaces the discovery so the waiting agent verifies its own live state and proceeds.
+            The same contract serves coding agents, browser workers, and robotics hosts.
+          </p>
+        </section>
+
+        <!-- 6. Portable .cortex Format -->
+        <section class="section" aria-labelledby="portable-format">
+          <h2 id="portable-format">Portable <code>.cortex</code> Format &amp; Merge Rules</h2>
+          <p>
+            The live store is a private directory managed by the library. A <code>.cortex</code> file is a portable binary
+            snapshot captured at a committed position—never requiring a raw copy of a live database directory. Backup,
+            restore, export, merge, and deletion belong to the host's administrative interface.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Section</th>
+                  <th>Contents</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Header and directory</strong></td>
+                  <td>File identity, section offsets and lengths, encoding identifiers, checksums, and snapshot position</td>
+                </tr>
+                <tr>
+                  <td><strong>Manifest</strong></td>
+                  <td>Origin, included scopes, capture interval, exclusions, dependencies, and evidence coverage</td>
+                </tr>
+                <tr>
+                  <td><strong>Dictionary</strong></td>
+                  <td>Stable external identities, local symbol IDs, types, units, and relationships</td>
+                </tr>
+                <tr>
+                  <td><strong>Evidence blocks</strong></td>
+                  <td>Losslessly encoded events, attachment bytes, ancestry, and correction history selected for export</td>
+                </tr>
+                <tr>
+                  <td><strong>Knowledge</strong></td>
+                  <td>Conditional claims, procedures, open questions, and links to their evidence</td>
+                </tr>
+                <tr>
+                  <td><strong>Optional indexes</strong></td>
+                  <td>Packed edges, bitmaps, and signatures that a reader can rebuild from included source records</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card-grid">
+            <article class="card">
+              <div class="card-meta"><span>EXPORT MODES</span><span class="pill">Two Choices</span></div>
+              <h3>Restorable vs. Shareable</h3>
+              <p>
+                A <strong>restorable archive</strong> contains everything required to reconstruct the selected history.
+                A <strong>shareable collection</strong> may omit private source material: its manifest declares the gaps,
+                private data is excluded from summaries, embeddings, indexes, and explanations, and recipients treat
+                unsupported claims as unverified. Checksums detect corruption; publisher trust is a separate host decision.
+              </p>
+            </article>
+            <article class="card">
+              <div class="card-meta"><span>IMPORT CONTRACT</span><span class="pill pill-accent">Idempotent</span></div>
+              <h3>Merge by Origin</h3>
+              <p>
+                Validate file checksums and declared limits before exposing records. Map portable identities into the
+                destination dictionary, deduplicate by <code>(origin, scope, event_id)</code>, and quarantine conflicting
+                payloads under the same identity. Preserve per-origin order, assign local commit positions, keep competing
+                claims with distinct evidence, recompute eligibility under local policy, and publish atomically.
+                <strong>Repeating an import adds zero duplicate evidence.</strong>
+              </p>
+            </article>
+            <article class="card">
+              <div class="card-meta"><span>FORWARD SAFETY</span><span class="pill pill-live">Inert Procedures</span></div>
+              <h3>Rebuild Safely</h3>
+              <p>
+                Discard incompatible optional indexes and rebuild them from included source records—or declare a capability
+                unavailable if its source material was excluded. Imported procedures remain inert descriptions until the
+                host recognizes their actions and explicitly authorizes their use.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <!-- 7. Reliability and Ownership -->
+        <section class="section" aria-labelledby="reliability">
+          <h2 id="reliability">Reliability &amp; Ownership Checklist</h2>
+          <ul class="check-list">
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Integrity &amp; recovery:</strong> Verify checksums, detect incomplete writes, and replay committed records after interruption. Any damaged derived index can be rebuilt from retained evidence.</div>
+            </li>
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Independent backups:</strong> Support independently stored backups, point-in-time exports, and verified restores. Surface the last protected commit position and any newer records at risk.</div>
+            </li>
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Pre-retrieval access control:</strong> Enforce scope and access boundaries before retrieval, ranking, caching, and export. Keep private evidence out of shared summaries and indexes.</div>
+            </li>
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Authorized deletion propagation:</strong> Propagate deletion through source records, derived views, and caches. Document backup retention, restore semantics, and limits on already-exported copies.</div>
+            </li>
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Anti-resurrection tombstones:</strong> Track deletions by origin so a stale import cannot silently resurrect erased records. Repack dependent records before reclaiming storage, retaining only permitted data.</div>
+            </li>
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Observation vs. instruction isolation:</strong> External documents, model guesses, and agent reports can never modify host policy. Every result explanation enforces the exact same access checks as the original query.</div>
+            </li>
+            <li>
+              <span class="check-mark">[✓]</span>
+              <div><strong>Operational observability:</strong> Report storage growth, ingestion backlog, oldest unindexed event, retrieval misses, and unresolved conflicts so operators can always see when memory is incomplete.</div>
+            </li>
+          </ul>
+        </section>
+
+        <!-- 8. Proposed Engineering Targets -->
+        <section class="section" aria-labelledby="engineering-targets">
+          <h2 id="engineering-targets">Proposed Engineering Targets</h2>
+          <div class="callout callout-warn">
+            <strong>Targets, not measured claims.</strong> The table below specifies proposed engineering targets from
+            <code>docs/CORTEX.md</code>. No implementation or measured performance is implied; see
+            <a href="experiments.html">Research &amp; Experiments</a> for what has actually been verified.
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Workload</th>
+                  <th>Initial Target</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Warm local lookup by ID</strong></td>
+                  <td>p99 below <span class="mono">100 µs</span> for a 1 KiB record</td>
+                </tr>
+                <tr>
+                  <td><strong>Committed local write</strong></td>
+                  <td>p99 below <span class="mono">5 ms</span> at 1,000 one-KiB events/s on a named local SSD with group commit</td>
+                </tr>
+                <tr>
+                  <td><strong>Binary recall</strong></td>
+                  <td>p95 below <span class="mono">5 ms</span> for top 10 over 1M 256-bit signatures (excluding encoding), with ≥ 95% recall vs. exhaustive Hamming search</td>
+                </tr>
+                <tr>
+                  <td><strong>Durability</strong></td>
+                  <td>Zero missing acknowledged events after process termination and recovery on intact storage</td>
+                </tr>
+                <tr>
+                  <td><strong>Collective learning</strong></td>
+                  <td>Fresh agents with shared evidence outperform isolated agents on held-out tasks at the same model and tool budget</td>
+                </tr>
+                <tr>
+                  <td><strong>Model independence</strong></td>
+                  <td>With every model offline, capture, exact lookup, replay, deterministic recall, and evidence tracing still work</td>
+                </tr>
+                <tr>
+                  <td><strong>Offline learning</strong></td>
+                  <td>From typed attempts alone, propose a reusable procedure, surface a counterexample, and narrow applicability without model calls</td>
+                </tr>
+                <tr>
+                  <td><strong>Portability</strong></td>
+                  <td>Restore all included payloads byte for byte, preserve origin IDs, and import the same collection twice without changing evidence counts</td>
+                </tr>
+                <tr>
+                  <td><strong>Inference avoidance</strong></td>
+                  <td>Reduce model calls per completed task without reducing task success or increasing stale actions under matched conditions</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <strong>Evaluation discipline:</strong> Publish hardware, corpus, concurrency, batch sizes, cache state, storage
+            flush policy, and latency distributions across cold starts, concurrent readers/writers, index rebuilds, memory
+            pressure, and recovery. Measure encoding, filtering, reranking, prompt assembly, and model latency separately
+            and end to end at 1M, 10M, and 100M retained events—comparing against a plain indexed event store, text search,
+            and full-precision vector retrieval under matched evidence and token budgets.
+          </p>
+        </section>
+
+        <!-- 9. December 2026 Research Check -->
+        <section class="section" aria-labelledby="research-check">
+          <h2 id="research-check">Research Check · December 14, 2026</h2>
+          <p>
+            The priorities below synthesize recent agent-memory studies (some preprints, across different models, datasets,
+            and methodologies). They inform Cortex's architectural bets and evaluation plan; they do not predict Cortex's
+            own measured performance.
+          </p>
+
+          <div class="card-grid">
+            <article class="card">
+              <div class="card-meta"><span>01 · RETRIEVAL BOTTLENECK</span><span class="pill">EvalMem</span></div>
+              <h3>Find the evidence that changes the decision</h3>
+              <p>
+                <a href="https://arxiv.org/abs/2609.22231" target="_blank" rel="noopener">EvalMem</a> found retrieval had
+                the highest defect rate across all three benchmarks (LoCoMo means: 22.1% retrieval, 7.7% encoding, 6.5%
+                generation). A <a href="https://arxiv.org/abs/2603.02473" target="_blank" rel="noopener">write/retrieval study</a>
+                found raw chunks competitive with model-generated summaries.
+              </p>
+              <p style="margin-top:6px;">
+                <strong>Design takeaway:</strong> Combine exact IDs, lexical search, graph links, and binary similarity;
+                trace bad answers through capture → index → retrieve → prompt → decision.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta"><span>02 · SUPERSESSION</span><span class="pill">Supersede · MINTEval</span></div>
+              <h3>Apply the right fact at the right time</h3>
+              <p>
+                <a href="https://arxiv.org/abs/2606.27472" target="_blank" rel="noopener">Supersede</a> reported 92%
+                accuracy with full context vs. 77% with bounded agent-maintained memory on LongMemEval knowledge updates;
+                <a href="https://arxiv.org/abs/2605.18565" target="_blank" rel="noopener">MINTEval</a> found multi-fact
+                composition brittle under repeated revisions.
+              </p>
+              <p style="margin-top:6px;">
+                <strong>Design takeaway:</strong> Index supersession and exceptions explicitly; test current, historical,
+                and out-of-order corrections against identical evidence.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta"><span>03 · FRESHNESS &amp; COST</span><span class="pill">Systems Study</span></div>
+              <h3>Make a durable write usable quickly</h3>
+              <p>
+                <a href="https://arxiv.org/abs/2606.06448" target="_blank" rel="noopener">Agent Memory: Characterization and System Implications</a>
+                showed expensive background indexing can leave subsequent sessions reading stale memory;
+                <a href="https://arxiv.org/abs/2608.11879" target="_blank" rel="noopener">Total Recall at What Cost?</a>
+                showed cost savings vs. full transcripts depend heavily on implementation.
+              </p>
+              <p style="margin-top:6px;">
+                <strong>Design takeaway:</strong> Measure submission-to-commit, commit-to-searchable, and search-to-action
+                separately, including p99 cross-agent correction visibility under load.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta"><span>04 · DISAGREEMENT &amp; SCOPE</span><span class="pill pill-warn">35.2% both sides</span></div>
+              <h3>Preserve disagreements between agents</h3>
+              <p>
+                <a href="https://arxiv.org/abs/2611.22245" target="_blank" rel="noopener">Multi-Agent Memory Inconsistency</a>
+                found workers reported both sides of only 35.2% of retrieved conflicting pairs;
+                <a href="https://arxiv.org/abs/2609.32192" target="_blank" rel="noopener">CoMemBench</a> showed broader
+                sharing can weaken scope isolation.
+              </p>
+              <p style="margin-top:6px;">
+                <strong>Design takeaway:</strong> Link contradictory records before summarization, surface both authorized
+                sources, and audit ancestor deduplication and isolation under concurrency.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta"><span>05 · SKILL TRANSFER</span><span class="pill">Skill Following</span></div>
+              <h3>Know when a past solution will hurt</h3>
+              <p>
+                <a href="https://arxiv.org/abs/2608.20274" target="_blank" rel="noopener">Break It Down, Pass It On</a>
+                found smaller reusable procedures transferred more reliably than whole-task solutions;
+                <a href="https://arxiv.org/abs/2609.00549" target="_blank" rel="noopener">Skill Following</a> showed
+                aggregate gains can mask regressions when agents apply mismatched skills.
+              </p>
+              <p style="margin-top:6px;">
+                <strong>Design takeaway:</strong> Run matched tasks with and without memory, record both rescues and
+                regressions, and score abstaining from a stale skill as a win.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-meta"><span>DIFFERENTIATION</span><span class="pill pill-accent">LongMemOS</span></div>
+              <h3>Where Cortex Could Stand Out</h3>
+              <p>
+                The December <a href="https://arxiv.org/abs/2612.04831" target="_blank" rel="noopener">LongMemOS preprint</a>
+                already explores a Rust engine with append-only local persistence, deterministic writes, and async
+                consolidation.
+              </p>
+              <p style="margin-top:6px;">
+                <strong>Cortex's differentiator:</strong> Combine durable replay, fast cross-agent updates, origin
+                deduplication, and measurable decision gains when conditions change—proved first by a multi-worker
+                snapshot-restart trial publishing full traces, latency, storage cost, and no-memory baselines.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <footer class="page-footer">
+          <span>Cortex Documentation · Source: <code>cortex/docs/CORTEX.md</code></span>
+          <div class="page-footer-links">
+            <a href="index.html">← Previous: Overview</a>
+            <a href="binary-format.html">Next: 48-Byte Memory Atom →</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

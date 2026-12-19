@@ -1,0 +1,17 @@
+[package]
+name = "cortex-memory"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "cortex_memory"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+pyo3 = { version = "0.30", optional = true }
+model2vec-rs = { version = "0.6.1", default-features = false, features = ["fancy-regex", "local-only"] }

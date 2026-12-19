@@ -1,0 +1,1778 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>48-Byte Memory Atom · Cortex Documentation</title>
+  <meta name="description" content="Standardized 48-byte (384-bit) derived binary memory atom for Cortex: layout, 2-bit ternary SimHash voting, native Hamming recall, worked walkthroughs, and interactive comparator.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+  <script src="atom-viz.js" defer></script>
+  <style>
+    /* Page-local styles for the 48-byte ruler and masked Hamming comparator.
+       Strictly uses shared dark :root tokens; no glow, gradients, or hover lift. */
+
+    .atom-band-topic     { --band-color: var(--accent); }
+    .atom-band-subject   { --band-color: var(--accent); }
+    .atom-band-situation { --band-color: var(--live); }
+    .atom-band-action    { --band-color: var(--attention); }
+    .atom-band-result    { --band-color: var(--danger); }
+    .atom-band-meta      { --band-color: var(--text-2); }
+    .atom-band-source    { --band-color: var(--text-3); }
+    .atom-band-journal   { --band-color: var(--muted); }
+
+    /* Interactive 48-Byte Ruler */
+    .atom-ruler-panel {
+      margin: 16px 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 16px;
+    }
+
+    .atom-ruler-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .atom-ruler-title {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-3);
+    }
+
+    .atom-ruler-hint {
+      font-size: 12px;
+      color: var(--text-3);
+    }
+
+    .atom-ruler-scroll {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .atom-ruler-inner {
+      min-width: 700px;
+    }
+
+    .atom-ruler-ticks {
+      display: grid;
+      grid-template-columns: 4fr 4fr 12fr 8fr 8fr 2fr 2fr 8fr;
+      gap: 3px;
+      margin-bottom: 4px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .atom-ruler-tick {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+
+    .atom-ruler-grid {
+      display: grid;
+      grid-template-columns: 4fr 4fr 12fr 8fr 8fr 2fr 2fr 8fr;
+      gap: 3px;
+    }
+
+    .atom-seg {
+      appearance: none;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 4px;
+      min-height: 64px;
+      padding: 8px 6px 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--band-color);
+      border-radius: var(--r-row);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .atom-seg:hover {
+      background: var(--surface-3);
+    }
+
+    .atom-seg.is-active {
+      background: var(--surface-3);
+      border-color: var(--band-color);
+      box-shadow: inset 0 -2px 0 var(--band-color);
+    }
+
+    .atom-seg-name {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    .atom-seg-size {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .atom-seg.is-narrow {
+      align-items: center;
+      padding-left: 2px;
+      padding-right: 2px;
+    }
+
+    .atom-ruler-direction {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-3);
+    }
+
+    /* Ruler Inspector */
+    .atom-inspector {
+      margin-top: 14px;
+      padding: 14px 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--band-color, var(--accent));
+      border-radius: var(--r-row);
+    }
+
+    .atom-inspector-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .atom-inspector-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .atom-inspector-title strong {
+      font-size: 15px;
+      color: var(--text);
+    }
+
+    .atom-inspector-nav {
+      display: flex;
+      gap: 6px;
+    }
+
+    .atom-inspector-nav .btn {
+      height: 26px;
+      padding: 0 9px;
+      font-size: 11.5px;
+      font-family: var(--mono);
+    }
+
+    .atom-inspector-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .atom-inspector-kv {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-row);
+      padding: 8px 10px;
+    }
+
+    .atom-inspector-kv span {
+      display: block;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-3);
+      margin-bottom: 2px;
+    }
+
+    .atom-inspector-kv strong {
+      font-size: 12.5px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-weight: 500;
+    }
+
+    .atom-inspector-desc {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-2);
+      max-width: none;
+    }
+
+    /* Meta 16-bit bitfield diagram */
+    .atom-bitfield-wrap {
+      margin: 14px 0;
+      padding: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      overflow-x: auto;
+    }
+
+    .atom-bitfield-grid {
+      display: grid;
+      grid-template-columns: 4fr 3fr 2fr 2fr 5fr;
+      gap: 4px;
+      min-width: 560px;
+    }
+
+    .atom-bit-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--r-row);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .atom-bit-range {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .atom-bit-name {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .atom-bit-values {
+      font-size: 11.5px;
+      color: var(--text-2);
+      line-height: 1.4;
+    }
+
+    /* Ternary matrix cells */
+    .atom-dist-0 { color: var(--live); font-family: var(--mono); font-weight: 600; }
+    .atom-dist-1 { color: var(--attention); font-family: var(--mono); font-weight: 600; }
+    .atom-dist-2 { color: var(--danger); font-family: var(--mono); font-weight: 600; }
+    .atom-mono-num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    /* Interactive Comparator */
+    .atom-comp-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .atom-scenario-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+    }
+
+    .atom-bar-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-3);
+      margin-right: 4px;
+    }
+
+    .atom-editor-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .atom-editor-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .atom-editor-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .atom-editor-head h3 {
+      margin: 0;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .atom-field-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .atom-field-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .atom-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .atom-field label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-3);
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .atom-field input[type="text"],
+    .atom-field input[type="number"],
+    .atom-field textarea,
+    .atom-field select,
+    .atom-preset-select {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: var(--r-row);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .atom-preset-select {
+      width: auto;
+      max-width: 210px;
+      padding: 4px 8px;
+      background: var(--surface-2);
+      font-family: inherit;
+      font-size: 12px;
+    }
+
+    .atom-field textarea {
+      resize: vertical;
+      min-height: 52px;
+    }
+
+    .atom-field input:focus,
+    .atom-field textarea:focus,
+    .atom-field select:focus,
+    .atom-preset-select:focus {
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+      outline-offset: 0;
+    }
+
+    .atom-flags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .atom-flag-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-2);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .atom-flag-check input {
+      accent-color: var(--accent);
+      margin: 0;
+    }
+
+    /* Mask panel */
+    .atom-mask-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .atom-mask-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .atom-mask-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 6px;
+    }
+
+    .atom-mask-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--band-color);
+      border-radius: var(--r-row);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .atom-mask-chip.is-masked {
+      background: var(--bg);
+      opacity: 0.55;
+    }
+
+    .atom-mask-chip input {
+      accent-color: var(--accent);
+      margin: 0;
+      flex: 0 0 auto;
+    }
+
+    .atom-mask-chip-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.25;
+      min-width: 0;
+    }
+
+    .atom-mask-chip-text strong {
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .atom-mask-chip-text span {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+    }
+
+    /* Verdict & KPI Strip */
+    .atom-verdict-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .atom-verdict-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+
+    .atom-kpi {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--r-row);
+      padding: 10px 12px;
+    }
+
+    .atom-kpi-label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-3);
+      margin-bottom: 4px;
+    }
+
+    .atom-kpi-val {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .atom-kpi-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+
+    .atom-verdict-note {
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--r-row);
+      font-size: 13px;
+      color: var(--text-2);
+    }
+
+    .atom-verdict-note strong {
+      color: var(--text);
+    }
+
+    .atom-verdict-note.tone-live { border-left-color: var(--live); }
+    .atom-verdict-note.tone-warn { border-left-color: var(--attention); }
+    .atom-verdict-note.tone-danger { border-left-color: var(--danger); }
+
+    /* Live 48-Byte Hex & XOR Matrix */
+    .atom-hex-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-card);
+      padding: 14px 16px;
+    }
+
+    .atom-hex-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .atom-hex-scroll {
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .atom-hex-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 780px;
+    }
+
+    .atom-hex-row {
+      display: grid;
+      grid-template-columns: 78px minmax(0, 1fr);
+      gap: 8px;
+      align-items: center;
+    }
+
+    .atom-hex-row-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    .atom-hex-cells {
+      display: grid;
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+      gap: 3px;
+    }
+
+    .atom-hex-cell {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      padding: 4px 2px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-top: 2px solid var(--band-color);
+      border-radius: 4px;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+
+    .atom-hex-cell:hover,
+    .atom-hex-cell.is-focus {
+      background: var(--surface-3);
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .atom-hex-cell.is-masked {
+      opacity: 0.3;
+    }
+
+    .atom-hex-cell.is-xor-diff {
+      background: var(--surface-2);
+      color: var(--attention);
+      font-weight: 600;
+    }
+
+    .atom-hex-cell.is-xor-heavy {
+      background: var(--surface-2);
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    .atom-hex-cell.is-xor-zero {
+      color: var(--muted);
+    }
+
+    .atom-byte-readout {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--r-row);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-2);
+      min-height: 34px;
+    }
+
+    /* Band distance meter in breakdown table */
+    .atom-bar-track {
+      width: 72px;
+      height: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-left: 8px;
+    }
+
+    .atom-bar-fill {
+      height: 100%;
+      background: var(--accent);
+    }
+
+    .atom-bar-fill.is-live { background: var(--live); }
+    .atom-bar-fill.is-warn { background: var(--attention); }
+    .atom-bar-fill.is-danger { background: var(--danger); }
+
+    .atom-ternary-dist {
+      display: block;
+      margin-top: 2px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-3);
+    }
+
+    .atom-band-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      background: var(--band-color);
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    @media (max-width: 900px) {
+      .atom-editor-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .atom-field-row,
+      .atom-field-row-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <a class="brand" href="index.html"><span class="brand-mark">CX</span><span class="brand-text"><strong>Cortex</strong><span>Memory Framework</span></span></a>
+      <button class="nav-close" id="nav-close" aria-label="Close navigation">×</button>
+    </div>
+    <div class="sidebar-search">
+      <input type="search" id="site-search" placeholder="Filter sections…" aria-label="Filter sections">
+    </div>
+    <nav class="nav" aria-label="Documentation">
+      <div class="nav-group">
+        <div class="nav-label">Documentation</div>
+        <a class="nav-link" href="index.html">Overview</a>
+        <a class="nav-link" href="architecture.html">Architecture</a>
+        <a class="nav-link" href="binary-format.html">48-Byte Memory Atom</a>
+        <a class="nav-link" href="experiments.html">Research &amp; Experiments</a>
+        <a class="nav-link" href="api.html">API &amp; Prototype</a>
+      </div>
+      <div class="nav-group" id="toc-group">
+        <div class="nav-label">On this page</div>
+        <div id="page-toc"></div>
+      </div>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="pill">v0.1 · Prototype</span>
+      <span class="pill pill-accent">Offline-First</span>
+    </div>
+  </aside>
+  <div class="main-wrap">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" aria-label="Open navigation">☰</button>
+      <div class="breadcrumb">Cortex / <span>48-Byte Memory Atom</span></div>
+      <div class="topbar-meta">Rust + Python · Zero-LLM Core</div>
+    </header>
+    <main class="content">
+      <div class="hero">
+        <div class="kicker">Binary Retrieval Specification · Locked-In 48-Byte Design</div>
+        <h1>The 48-Byte Memory Atom</h1>
+        <p class="lead">A fixed-width, 384-bit searchable fingerprint derived from the authoritative SQLite event journal. Built for zero-LLM offline recall, deterministic cross-machine comparison, native XOR + popcount Hamming search, and exception-preserving masked queries.</p>
+        <div class="pill-row">
+          <span class="pill pill-accent">48 Bytes / 384 Bits</span>
+          <span class="pill pill-live">Zero AI Models</span>
+          <span class="pill">1M Atoms = 48 MB</span>
+          <span class="pill">Append-Only Immutable</span>
+          <span class="pill">Disposable &amp; Rebuildable</span>
+        </div>
+      </div>
+
+      <!-- SECTION 1: OVERVIEW -->
+      <section class="section">
+        <h2 id="overview">Overview &amp; Design Goals</h2>
+        <p>In Cortex, the <strong>SQLite event journal is authoritative</strong>: it stores every accepted event payload byte-for-byte with its commit position, scope, and provenance. The <strong>48-byte memory atom</strong> is a derived, disposable, and completely rebuildable binary index record projected over that journal.</p>
+        <p>When a host asks <em>&ldquo;Have we seen something like this before?&rdquo;</em>, Cortex scans contiguous 48-byte atoms in RAM using pure bit operations&mdash;never invoking an LLM, embedding server, or external dictionary&mdash;and then follows the winning atom's 8-byte <code>Journal ID</code> back to the exact source events for verification.</p>
+
+        <div class="kv-grid">
+          <div class="kv-item">
+            <span class="kv-label">Fixed Record Size</span>
+            <strong class="kv-value">48 bytes (384 bits)</strong>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">1 Million Memories</span>
+            <strong class="kv-value">48 MB self-contained</strong>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">Model Dependency</span>
+            <strong class="kv-value">0 LLMs · 100% offline</strong>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">Cross-Machine Sync</span>
+            <strong class="kv-value">No shared dictionary</strong>
+          </div>
+        </div>
+
+        <ul class="check-list">
+          <li>
+            <span class="check-mark">01</span>
+            <span><strong>Derived, disposable, and rebuildable.</strong> Losing or upgrading the binary index never loses history. Every atom can be deterministically regenerated from the authoritative SQLite journal in a single pass.</span>
+          </li>
+          <li>
+            <span class="check-mark">02</span>
+            <span><strong>100% offline &amp; deterministic across machines.</strong> Two disconnected machines hashing the same structured observation produce bit-for-bit identical 48-byte atoms without negotiating a shared symbol table or lookup dictionary.</span>
+          </li>
+          <li>
+            <span class="check-mark">03</span>
+            <span><strong>Self-contained density.</strong> Unlike raw 256-bit signature arrays that still require external ID tables, each 48-byte atom carries its coarse keys (<code>Topic</code>, <code>Subject</code>), three ternary content bands, structured <code>Meta</code>, <code>Source</code> ancestry, and its exact <code>u64</code> <code>Journal ID</code> in one 48-byte slot. One million memories fit in <strong>48 MB</strong>.</span>
+          </li>
+          <li>
+            <span class="check-mark">04</span>
+            <span><strong>Immutable once written for fast append-only writes.</strong> Cortex never edits or relocates old atoms in place. When a belief is superseded or retired, its position is marked in a tiny side-list (bitset/tombstone vector), preserving historical &ldquo;What did we know then?&rdquo; queries and lock-free memory-mapped snapshots.</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- SECTION 2: BYTE LAYOUT & INTERACTIVE RULER -->
+      <section class="section">
+        <h2 id="byte-layout">Standardized 48-Byte Layout</h2>
+        <p>Bytes are ordered strictly <strong>Left &rarr; Right, Broad &rarr; Specific</strong> in network (big-endian) byte order. Coarse routing keys sit at byte <code>0</code> so sorted scans skip unrelated neighborhoods immediately, followed by ternary similarity bands (<code>Situation</code>, <code>Action</code>, <code>Result</code>), compact provenance (<code>Meta</code>, <code>Source</code>), and the authoritative 64-bit <code>Journal ID</code> pointer.</p>
+
+        <!-- Interactive 48-Byte Ruler Widget -->
+        <div class="atom-ruler-panel" id="atom-ruler-panel">
+          <div class="atom-ruler-head">
+            <span class="atom-ruler-title">Interactive 48-Byte Proportional Ruler (384 Bits)</span>
+            <span class="atom-ruler-hint">Click or hover any band to inspect offsets, encoding, and rationale</span>
+          </div>
+          <div class="atom-ruler-scroll">
+            <div class="atom-ruler-inner">
+              <div class="atom-ruler-ticks" aria-hidden="true">
+                <div class="atom-ruler-tick"><span>0</span></div>
+                <div class="atom-ruler-tick"><span>4</span></div>
+                <div class="atom-ruler-tick"><span>8</span></div>
+                <div class="atom-ruler-tick"><span>20</span></div>
+                <div class="atom-ruler-tick"><span>28</span></div>
+                <div class="atom-ruler-tick"><span>36</span></div>
+                <div class="atom-ruler-tick"><span>38</span></div>
+                <div class="atom-ruler-tick"><span>40</span><span>48</span></div>
+              </div>
+              <div class="atom-ruler-grid" id="atom-ruler-grid" role="tablist" aria-label="48-byte memory atom bands">
+                <button type="button" class="atom-seg atom-band-topic is-active" data-band="topic" role="tab" aria-selected="true">
+                  <span class="atom-seg-name">Topic</span>
+                  <span class="atom-seg-size">4 B · 32b</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-subject" data-band="subject" role="tab" aria-selected="false">
+                  <span class="atom-seg-name">Subject</span>
+                  <span class="atom-seg-size">4 B · 32b</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-situation" data-band="situation" role="tab" aria-selected="false">
+                  <span class="atom-seg-name">Situation</span>
+                  <span class="atom-seg-size">12 B · 96b (48&times;2b)</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-action" data-band="action" role="tab" aria-selected="false">
+                  <span class="atom-seg-name">Action</span>
+                  <span class="atom-seg-size">8 B · 64b (32&times;2b)</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-result" data-band="result" role="tab" aria-selected="false">
+                  <span class="atom-seg-name">Result</span>
+                  <span class="atom-seg-size">8 B · 64b (32&times;2b)</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-meta is-narrow" data-band="meta" role="tab" aria-selected="false" title="Meta (Bytes 36..38, 2 B)">
+                  <span class="atom-seg-name">Meta</span>
+                  <span class="atom-seg-size">2 B</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-source is-narrow" data-band="source" role="tab" aria-selected="false" title="Source (Bytes 38..40, 2 B)">
+                  <span class="atom-seg-name">Src</span>
+                  <span class="atom-seg-size">2 B</span>
+                </button>
+                <button type="button" class="atom-seg atom-band-journal" data-band="journal" role="tab" aria-selected="false">
+                  <span class="atom-seg-name">Journal ID</span>
+                  <span class="atom-seg-size">8 B · u64</span>
+                </button>
+              </div>
+              <div class="atom-ruler-direction">
+                <span>&larr; Broad routing keys (byte 0)</span>
+                <span>Similarity bands (bytes 8..36)</span>
+                <span>Provenance &amp; SQLite pointer (byte 47) &rarr;</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="atom-inspector atom-band-topic" id="atom-inspector" role="tabpanel" aria-live="polite">
+            <div class="atom-inspector-top">
+              <div class="atom-inspector-title">
+                <strong id="insp-name">Topic</strong>
+                <span class="pill pill-accent" id="insp-offset">Bytes 0..4</span>
+                <span class="pill" id="insp-width">4 B / 32 bits</span>
+              </div>
+              <div class="atom-inspector-nav">
+                <button type="button" class="btn" id="insp-prev" aria-label="Previous band">&larr; Prev</button>
+                <button type="button" class="btn" id="insp-next" aria-label="Next band">Next &rarr;</button>
+              </div>
+            </div>
+            <div class="atom-inspector-grid">
+              <div class="atom-inspector-kv">
+                <span>Encoding Method</span>
+                <strong id="insp-encoding">Deterministic 32-bit FNV-1a hash</strong>
+              </div>
+              <div class="atom-inspector-kv">
+                <span>Recall Role</span>
+                <strong id="insp-role">Fast-lane coarse grouping (maskable)</strong>
+              </div>
+              <div class="atom-inspector-kv">
+                <span>Example Values</span>
+                <strong id="insp-example">build, git_workflow, workshop</strong>
+              </div>
+            </div>
+            <p class="atom-inspector-desc" id="insp-rationale">Coarse category key spanning a 4.29-billion hash space. Placing Topic at byte 0 groups related domains physically on disk and lets fast-lane scans reject unrelated neighborhoods on the first 4 bytes.</p>
+          </div>
+        </div>
+
+        <!-- Complete 8-band specification table -->
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Band</th>
+                <th>Bytes</th>
+                <th>Width</th>
+                <th>Encoding</th>
+                <th>Purpose &amp; Design Rationale</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="atom-band-dot atom-band-topic"></span><strong>Topic</strong></td>
+                <td class="atom-mono-num"><code>0..4</code></td>
+                <td class="atom-mono-num">4 B · 32 b</td>
+                <td>Deterministic 32-bit hash</td>
+                <td>Broad domain category (<code>build</code>, <code>git_workflow</code>, <code>workshop</code>; 4.29B space). Coarse grouping on disk; skips unrelated neighborhoods immediately.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-subject"></span><strong>Subject</strong></td>
+                <td class="atom-mono-num"><code>4..8</code></td>
+                <td class="atom-mono-num">4 B · 32 b</td>
+                <td>Deterministic 32-bit hash</td>
+                <td>Exact entity or project (<code>cortex</code>, <code>press-b</code>, <code>build-runner</code>). Narrows inside Topic so observations, rules, failures, and exceptions about the same thing sit physically adjacent.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-situation"></span><strong>Situation</strong></td>
+                <td class="atom-mono-num"><code>8..20</code></td>
+                <td class="atom-mono-num">12 B · 96 b</td>
+                <td>2-bit ternary SimHash (48 spots)</td>
+                <td>State and conditions (<code>00</code> Strongly No / <code>01</code> Neutral-Weak / <code>11</code> Strongly Yes). Balanced voting never saturates to all <code>1</code>s even with 100+ facts.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-action"></span><strong>Action</strong></td>
+                <td class="atom-mono-num"><code>20..28</code></td>
+                <td class="atom-mono-num">8 B · 64 b</td>
+                <td>2-bit ternary SimHash (32 spots)</td>
+                <td>What was tried or intended (e.g., <code>install_openssl_dev</code>, <code>load_units=2</code>, <code>gh_pr_merge_merge</code>). Matches comparable attempts independently of their outcomes.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-result"></span><strong>Result</strong></td>
+                <td class="atom-mono-num"><code>28..36</code></td>
+                <td class="atom-mono-num">8 B · 64 b</td>
+                <td>2-bit ternary SimHash (32 spots)</td>
+                <td>Observed outcome signals&mdash;or <strong>masked out during recall</strong> so both prior successes and counterexamples/exceptions return together.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-meta"></span><strong>Meta</strong></td>
+                <td class="atom-mono-num"><code>36..38</code></td>
+                <td class="atom-mono-num">2 B · 16 b</td>
+                <td>Exact packed bitfields</td>
+                <td><code>version</code> (4b), <code>kind</code> (3b), <code>outcome</code> (2b), <code>proof</code> (2b), <code>flags</code> (5b). Enables zero-disk-read filtering before loading full journal rows.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-source"></span><strong>Source</strong></td>
+                <td class="atom-mono-num"><code>38..40</code></td>
+                <td class="atom-mono-num">2 B · 16 b</td>
+                <td>16-bit origin/ancestry hash</td>
+                <td>Folded ancestry fingerprint to distinguish 100 copies of one inherited checkpoint from genuinely independent witnesses.</td>
+              </tr>
+              <tr>
+                <td><span class="atom-band-dot atom-band-journal"></span><strong>Journal ID</strong></td>
+                <td class="atom-mono-num"><code>40..48</code></td>
+                <td class="atom-mono-num">8 B · 64 b</td>
+                <td><code>u64</code> SQLite position</td>
+                <td>Exact commit-order pointer back to the authoritative SQLite event containing full original payload bytes, timestamps, scope, and provenance.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Meta Bitfield Packing (Bytes 36..38 · 16 Bits)</h3>
+        <p>Every candidate atom carries 16 exact metadata bits so recall can immediately tell a verified rule from a one-off guess or a copied checkpoint before touching SQLite.</p>
+        <div class="atom-bitfield-wrap">
+          <div class="atom-bitfield-grid">
+            <div class="atom-bit-cell">
+              <span class="atom-bit-range">bits 15..12 · 4b</span>
+              <span class="atom-bit-name">version</span>
+              <span class="atom-bit-values">Schema/encoder ID (<code>1</code> = v1 atom). Prevents comparing incompatible encodings.</span>
+            </div>
+            <div class="atom-bit-cell">
+              <span class="atom-bit-range">bits 11..9 · 3b</span>
+              <span class="atom-bit-name">kind</span>
+              <span class="atom-bit-values"><code>0</code> observation · <code>1</code> fact · <code>2</code> experience · <code>3</code> rule · <code>4</code> exception · <code>5</code> question</span>
+            </div>
+            <div class="atom-bit-cell">
+              <span class="atom-bit-range">bits 8..7 · 2b</span>
+              <span class="atom-bit-name">outcome</span>
+              <span class="atom-bit-values"><code>0</code> unknown · <code>1</code> worked · <code>2</code> failed · <code>3</code> partial</span>
+            </div>
+            <div class="atom-bit-cell">
+              <span class="atom-bit-range">bits 6..5 · 2b</span>
+              <span class="atom-bit-name">proof</span>
+              <span class="atom-bit-values"><code>0</code> guess · <code>1</code> seen-once · <code>2</code> multi-agent · <code>3</code> verified</span>
+            </div>
+            <div class="atom-bit-cell">
+              <span class="atom-bit-range">bits 4..0 · 5b</span>
+              <span class="atom-bit-name">flags</span>
+              <span class="atom-bit-values"><code>b4</code> copied/derived · <code>b3</code> has-exception · <code>b2</code> conditional · <code>b1</code> pinned · <code>b0</code> untagged (plain-text)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: 2-BIT TERNARY SIMHASH & NATIVE HAMMING MATH -->
+      <section class="section">
+        <h2 id="ternary-simhash">2-Bit Ternary Encoding &amp; Native Hamming Math</h2>
+        <p>Plain 1-bit Bloom filters saturate toward all <code>1</code>s once an observation contains dozens of facts, erasing similarity contrast. Cortex instead encodes <code>Situation</code> (48 spots), <code>Action</code> (32 spots), and <code>Result</code> (32 spots) with <strong>2-bit ternary SimHash voting</strong>.</p>
+        <p>Each normalized feature casts deterministic signed votes (<code>-1</code>, <code>0</code>, or <code>+1</code>) into every spot accumulator. After summing all features, each spot is quantized relative to a <code>&radic;N</code> deadzone into exactly three legal 2-bit states&mdash;<strong>never using <code>10</code></strong>:</p>
+
+        <div class="card-grid">
+          <div class="card">
+            <div class="card-meta"><span>State 00</span><span class="pill">Strongly No</span></div>
+            <h3><code>00</code> · Negative Consensus</h3>
+            <p>Spot vote sum fell below <code>-T</code>. Represents strong evidence in the negative projection direction.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>State 01</span><span class="pill pill-warn">Neutral / Weak</span></div>
+            <h3><code>01</code> · Neutral Band</h3>
+            <p>Spot vote sum stayed near zero (<code>[-T, +T]</code>) or the band had no facts. Acts as the middle bridge between opposites.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>State 11</span><span class="pill pill-live">Strongly Yes</span></div>
+            <h3><code>11</code> · Positive Consensus</h3>
+            <p>Spot vote sum exceeded <code>+T</code>. Because votes cancel around zero, even 100+ facts keep roughly balanced <code>00 / 01 / 11</code> density.</p>
+          </div>
+        </div>
+
+        <h3>Why <code>00 / 01 / 11</code> Uses Pure CPU XOR + Popcount</h3>
+        <p>Because <code>00</code>, <code>01</code>, and <code>11</code> form a 2-bit thermometer code (with <code>10</code> disallowed), bitwise <code>XOR</code> followed by hardware <code>POPCNT</code> computes exact ternary distance across 4 spots per byte with <strong>zero subtraction, zero multiplication, and zero branches</strong>:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Spot A</th>
+                <th>Spot B</th>
+                <th>Bitwise <code>A ^ B</code></th>
+                <th><code>popcount(A ^ B)</code></th>
+                <th>Semantic Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>00</code> (Strongly No)</td>
+                <td><code>00</code> (Strongly No)</td>
+                <td><code>00</code></td>
+                <td class="atom-dist-0">0</td>
+                <td>Exact agreement (both strongly negative)</td>
+              </tr>
+              <tr>
+                <td><code>01</code> (Neutral)</td>
+                <td><code>01</code> (Neutral)</td>
+                <td><code>00</code></td>
+                <td class="atom-dist-0">0</td>
+                <td>Exact agreement (both neutral / absent)</td>
+              </tr>
+              <tr>
+                <td><code>11</code> (Strongly Yes)</td>
+                <td><code>11</code> (Strongly Yes)</td>
+                <td><code>00</code></td>
+                <td class="atom-dist-0">0</td>
+                <td>Exact agreement (both strongly positive)</td>
+              </tr>
+              <tr>
+                <td><code>00</code> (Strongly No)</td>
+                <td><code>01</code> (Neutral)</td>
+                <td><code>01</code></td>
+                <td class="atom-dist-1">1</td>
+                <td>Mild gap: strong signal vs. neutral/missing</td>
+              </tr>
+              <tr>
+                <td><code>01</code> (Neutral)</td>
+                <td><code>11</code> (Strongly Yes)</td>
+                <td><code>10</code></td>
+                <td class="atom-dist-1">1</td>
+                <td>Mild gap: neutral/missing vs. strong signal</td>
+              </tr>
+              <tr>
+                <td><code>00</code> (Strongly No)</td>
+                <td><code>11</code> (Strongly Yes)</td>
+                <td><code>11</code></td>
+                <td class="atom-dist-2">2</td>
+                <td><strong>Direct opposite costs double</strong> &mdash; contradictions penalize 2&times;</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <pre><code>// Exact masked Hamming distance over a 48-byte atom (6 x u64 words)
+// Pure SIMD/scalar XOR + AND(mask) + POPCNT — zero subtraction or floats.
+uint32_t masked_hamming_48(const uint64_t a[6], const uint64_t b[6], const uint64_t mask[6]) {
+    uint32_t dist = 0;
+    for (int i = 0; i &lt; 6; i++) {
+        dist += __builtin_popcountll((a[i] ^ b[i]) &amp; mask[i]);
+    }
+    return dist;
+}</code></pre>
+
+        <h3>Two-Lane Recall: Exact Fast Lane + Masked Fuzzy Fallback</h3>
+        <div class="two-col">
+          <div class="card">
+            <div class="card-meta"><span>Fast Lane</span><span class="pill pill-accent">Bytes 0..8 Active</span></div>
+            <h3>Exact Topic + Subject Gate</h3>
+            <p>When the host knows the domain and target (e.g., <code>build</code> + <code>cortex</code>), Cortex compares the leading 64-bit prefix (bytes <code>0..8</code>). Unrelated domains like <code>git_workflow / build-runner</code> reject on the very first word, skipping the rest of the scan.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>Fuzzy Fallback</span><span class="pill pill-warn">Topic / Subject Masked OFF</span></div>
+            <h3>Cross-Topic &amp; Cross-Subject Recall</h3>
+            <p>When naming drifts (<code>packaging</code> vs. <code>build</code>) or an agent meets a new entity (<code>press-b</code> resembling <code>press-a</code>), zeroing out <code>Topic</code> and/or <code>Subject</code> in the bitmask falls back cleanly to pure <code>Situation + Action</code> Hamming proximity across neighborhoods.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-warn">
+          <strong>Why Result is masked OFF by default during recall:</strong> If you search for a fix while requiring <code>Result</code> to match <code>worked</code>, you systematically hide counterexamples where the exact same action <code>failed</code>. Zeroing out bytes <code>28..36</code> pulls both the prior success and its exception into the same candidate set.
+        </div>
+      </section>
+
+      <!-- SECTION 4: WORKED CONCRETE WALKTHROUGHS -->
+      <section class="section">
+        <h2 id="walkthroughs">Worked Walkthroughs</h2>
+
+        <h3>Walkthrough 1 · Coding Build Fix, Release 3 Exception &amp; Unrelated Rule</h3>
+        <p>Consider three atoms already appended to a team store. Two live in the same <code>build / cortex</code> neighborhood (a verified Release 2 fix and a Release 3 exception where OpenSSL was removed); the third is a repository preference in <code>git_workflow / build-runner</code>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Atom</th>
+                <th>Topic / Subject (<code>0..8</code>)</th>
+                <th>Situation (<code>8..20</code>)</th>
+                <th>Action (<code>20..28</code>)</th>
+                <th>Result (<code>28..36</code>)</th>
+                <th>Meta &amp; Journal</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>#12 · v2 OpenSSL Fix</strong></td>
+                <td><code>build</code> / <code>cortex</code></td>
+                <td><code>os=windows, arch=x64, error=missing_openssl, release=2, feature=tls</code></td>
+                <td><code>install_openssl_dev, set_env=OPENSSL_DIR, cargo_rebuild</code></td>
+                <td><code>build_passed, binary_linked, tests_green</code></td>
+                <td><span class="pill pill-live">rule · worked</span> <code>#12</code></td>
+              </tr>
+              <tr>
+                <td><strong>#31 · v3 Exception</strong></td>
+                <td><code>build</code> / <code>cortex</code></td>
+                <td><code>os=windows, arch=x64, error=missing_openssl, release=3, feature=rustls</code></td>
+                <td><code>install_openssl_dev, set_env=OPENSSL_DIR, cargo_rebuild</code></td>
+                <td><code>build_failed, unused_openssl_dep, switched_to_rustls</code></td>
+                <td><span class="pill pill-danger">exception · failed</span> <code>#31</code></td>
+              </tr>
+              <tr>
+                <td><strong>#7 · Git Merge Rule</strong></td>
+                <td><code>git_workflow</code> / <code>build-runner</code></td>
+                <td><code>pr_ready, checks_passing, single_branch_per_plan</code></td>
+                <td><code>gh_pr_merge_merge, no_squash, no_rebase</code></td>
+                <td><code>merge_commit_preserved, linear_audit_intact</code></td>
+                <td><span class="pill">rule · worked</span> <code>#7</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Step-by-Step Masked Recall</h3>
+        <ol class="step-list">
+          <li>
+            <span class="step-num">1</span>
+            <div><strong>Encode the live query.</strong> A fresh coding agent hits <code>error=missing_openssl</code> on <code>os=windows, arch=x64</code> in project <code>cortex</code> (current release not yet inspected). Cortex builds a 48-byte query atom with <code>Topic=build</code>, <code>Subject=cortex</code>, the observed <code>Situation</code>, and candidate <code>Action</code>.</div>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <div><strong>Fast-lane filter rejects unrelated domains at byte 0.</strong> Atom <code>#7</code> (<code>git_workflow / build-runner</code>) fails the <code>Topic</code> hash check on bytes <code>0..4</code> and is skipped immediately without touching its ternary bands or SQLite.</div>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <div><strong>Mask OFF Result (bytes <code>28..36</code>) and run XOR + POPCNT.</strong> With the <code>Result</code> band zeroed in the bitmask, both Atom <code>#12</code> (Release 2 fix) and Atom <code>#31</code> (Release 3 exception) match tightly on <code>Situation</code> + <code>Action</code> and return together in the top candidates.</div>
+          </li>
+          <li>
+            <span class="step-num">4</span>
+            <div><strong>Verify exact conditions via <code>Journal ID</code>.</strong> Cortex inspects <code>Meta</code> (seeing <code>rule/worked</code> paired with <code>exception/failed</code>) and dereferences <code>u64</code> positions <code>12</code> and <code>31</code> in SQLite. The exact records expose the distinguishing fact (<code>release=2</code> vs. <code>release=3</code>), so the host receives both sides plus one concrete check: <em>&ldquo;Read the project release before reusing the OpenSSL fix.&rdquo;</em></div>
+          </li>
+        </ol>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-load-scenario="openssl-exception">Load v2 Fix vs. v3 Exception into Comparator &darr;</button>
+          <button type="button" class="btn" data-load-scenario="fast-lane-skip">Load Build Fix vs. Git Rule (Fast-Lane Skip) &darr;</button>
+        </div>
+
+        <h3>Walkthrough 2 · Workshop Transfer &amp; Source Ancestry (Press-A vs. Press-B)</h3>
+        <p>In Cortex's offline workshop demonstration, independent workers learn that <code>load_units=2</code> succeeds on <code>press-a</code> (<code>Topic=workshop, Subject=press-a</code>), while a fresh worker on <code>press-b</code> fails with 2 units and succeeds with 3. Two fields in the 48-byte atom prevent stale overgeneralization:</p>
+        <ul>
+          <li><strong>Cross-subject fuzzy recall:</strong> Masking <code>Subject</code> (bytes <code>4..8</code>) and <code>Result</code> (bytes <code>28..36</code>) lets a query on <code>press-b</code> surface both <code>press-a</code>'s successful procedure and <code>press-b</code>'s 2-unit failure counterexample.</li>
+          <li><strong>Ancestry deduplication via <code>Source</code> (bytes <code>38..40</code>) + <code>flags.copied</code>:</strong> If five workers inherit the same checkpoint and replay <code>press-a</code>'s rule, they carry the same 16-bit <code>Source</code> ancestry hash and <code>copied/derived</code> flag&mdash;preventing 100 copies of one event from outweighing one independent failure on <code>press-b</code>.</li>
+        </ul>
+        <div class="btn-row">
+          <button type="button" class="btn" data-load-scenario="workshop-cross-subject">Load Press-A vs. Press-B Fail (Cross-Subject Fuzzy) &darr;</button>
+        </div>
+      </section>
+
+      <!-- SECTION 5: INTERACTIVE ENCODER & MASKED HAMMING COMPARATOR -->
+      <section class="section">
+        <h2 id="interactive-explorer">Interactive Atom Encoder &amp; Masked Hamming Comparator</h2>
+        <p>Edit any field of <strong>Memory A</strong> and <strong>Memory B</strong> below, or load a preset. All encoding runs locally in vanilla JavaScript using deterministic 32-bit FNV-1a hashes (<code>Topic</code>, <code>Subject</code>, 16-bit XOR-folded <code>Source</code>) and 2-bit ternary SimHash voting (<code>00</code> / <code>01</code> / <code>11</code>) for <code>Situation</code>, <code>Action</code>, and <code>Result</code>. Prefix a fact with <code>!</code> to cast an explicit opposite vote.</p>
+
+        <div class="atom-comp-shell" id="atom-comparator">
+          <!-- Quick Scenario Presets -->
+          <div class="atom-scenario-bar">
+            <span class="atom-bar-label">Scenarios</span>
+            <button type="button" class="filter-chip active" data-scenario="openssl-exception">v2 Fix vs. v3 Exception (Result OFF)</button>
+            <button type="button" class="filter-chip" data-scenario="fast-lane-skip">v2 Fix vs. Git Rule (Fast-Lane Skip)</button>
+            <button type="button" class="filter-chip" data-scenario="workshop-cross-subject">Press-A vs. Press-B Fail (Subject+Result OFF)</button>
+            <button type="button" class="filter-chip" data-scenario="workshop-fix-vs-fail">Press-B Fail vs. Press-B Fix (2 vs. 3 units)</button>
+          </div>
+
+          <!-- Editable Memory A & Memory B -->
+          <div class="atom-editor-grid">
+            <!-- Memory A -->
+            <div class="atom-editor-card" data-side="a">
+              <div class="atom-editor-head">
+                <h3><span class="status-dot accent"></span> Memory A</h3>
+                <select id="preset-a" class="atom-preset-select" aria-label="Load preset for Memory A"></select>
+              </div>
+
+              <div class="atom-field-row">
+                <div class="atom-field">
+                  <label for="a-topic">Topic <span>0..4</span></label>
+                  <input type="text" id="a-topic" autocomplete="off">
+                </div>
+                <div class="atom-field">
+                  <label for="a-subject">Subject <span>4..8</span></label>
+                  <input type="text" id="a-subject" autocomplete="off">
+                </div>
+              </div>
+
+              <div class="atom-field">
+                <label for="a-situation">Situation facts (comma-separated) <span>8..20 · 48&times;2b</span></label>
+                <textarea id="a-situation" rows="2"></textarea>
+              </div>
+
+              <div class="atom-field">
+                <label for="a-action">Action (comma-separated) <span>20..28 · 32&times;2b</span></label>
+                <input type="text" id="a-action" autocomplete="off">
+              </div>
+
+              <div class="atom-field">
+                <label for="a-result">Result (comma-separated) <span>28..36 · 32&times;2b</span></label>
+                <input type="text" id="a-result" autocomplete="off">
+              </div>
+
+              <div class="atom-field-row-3">
+                <div class="atom-field">
+                  <label for="a-kind">Kind (3b)</label>
+                  <select id="a-kind">
+                    <option value="0">observation</option>
+                    <option value="1">fact</option>
+                    <option value="2">experience</option>
+                    <option value="3">rule</option>
+                    <option value="4">exception</option>
+                    <option value="5">question</option>
+                  </select>
+                </div>
+                <div class="atom-field">
+                  <label for="a-outcome">Outcome (2b)</label>
+                  <select id="a-outcome">
+                    <option value="0">unknown</option>
+                    <option value="1">worked</option>
+                    <option value="2">failed</option>
+                    <option value="3">partial</option>
+                  </select>
+                </div>
+                <div class="atom-field">
+                  <label for="a-proof">Proof (2b)</label>
+                  <select id="a-proof">
+                    <option value="0">guess</option>
+                    <option value="1">seen-once</option>
+                    <option value="2">multi-agent</option>
+                    <option value="3">verified</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="atom-field-row">
+                <div class="atom-field">
+                  <label for="a-source">Source / Origin <span>38..40</span></label>
+                  <input type="text" id="a-source" autocomplete="off">
+                </div>
+                <div class="atom-field">
+                  <label for="a-journal">Journal ID (u64) <span>40..48</span></label>
+                  <input type="number" id="a-journal" min="0" step="1">
+                </div>
+              </div>
+
+              <div class="atom-flags-row" aria-label="Memory A Meta flags">
+                <label class="atom-flag-check"><input type="checkbox" id="a-flag-copied"> copied/derived</label>
+                <label class="atom-flag-check"><input type="checkbox" id="a-flag-exception"> has-exception</label>
+                <label class="atom-flag-check"><input type="checkbox" id="a-flag-conditional"> conditional</label>
+                <label class="atom-flag-check"><input type="checkbox" id="a-flag-pinned"> pinned</label>
+              </div>
+            </div>
+
+            <!-- Memory B -->
+            <div class="atom-editor-card" data-side="b">
+              <div class="atom-editor-head">
+                <h3><span class="status-dot live"></span> Memory B</h3>
+                <select id="preset-b" class="atom-preset-select" aria-label="Load preset for Memory B"></select>
+              </div>
+
+              <div class="atom-field-row">
+                <div class="atom-field">
+                  <label for="b-topic">Topic <span>0..4</span></label>
+                  <input type="text" id="b-topic" autocomplete="off">
+                </div>
+                <div class="atom-field">
+                  <label for="b-subject">Subject <span>4..8</span></label>
+                  <input type="text" id="b-subject" autocomplete="off">
+                </div>
+              </div>
+
+              <div class="atom-field">
+                <label for="b-situation">Situation facts (comma-separated) <span>8..20 · 48&times;2b</span></label>
+                <textarea id="b-situation" rows="2"></textarea>
+              </div>
+
+              <div class="atom-field">
+                <label for="b-action">Action (comma-separated) <span>20..28 · 32&times;2b</span></label>
+                <input type="text" id="b-action" autocomplete="off">
+              </div>
+
+              <div class="atom-field">
+                <label for="b-result">Result (comma-separated) <span>28..36 · 32&times;2b</span></label>
+                <input type="text" id="b-result" autocomplete="off">
+              </div>
+
+              <div class="atom-field-row-3">
+                <div class="atom-field">
+                  <label for="b-kind">Kind (3b)</label>
+                  <select id="b-kind">
+                    <option value="0">observation</option>
+                    <option value="1">fact</option>
+                    <option value="2">experience</option>
+                    <option value="3">rule</option>
+                    <option value="4">exception</option>
+                    <option value="5">question</option>
+                  </select>
+                </div>
+                <div class="atom-field">
+                  <label for="b-outcome">Outcome (2b)</label>
+                  <select id="b-outcome">
+                    <option value="0">unknown</option>
+                    <option value="1">worked</option>
+                    <option value="2">failed</option>
+                    <option value="3">partial</option>
+                  </select>
+                </div>
+                <div class="atom-field">
+                  <label for="b-proof">Proof (2b)</label>
+                  <select id="b-proof">
+                    <option value="0">guess</option>
+                    <option value="1">seen-once</option>
+                    <option value="2">multi-agent</option>
+                    <option value="3">verified</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="atom-field-row">
+                <div class="atom-field">
+                  <label for="b-source">Source / Origin <span>38..40</span></label>
+                  <input type="text" id="b-source" autocomplete="off">
+                </div>
+                <div class="atom-field">
+                  <label for="b-journal">Journal ID (u64) <span>40..48</span></label>
+                  <input type="number" id="b-journal" min="0" step="1">
+                </div>
+              </div>
+
+              <div class="atom-flags-row" aria-label="Memory B Meta flags">
+                <label class="atom-flag-check"><input type="checkbox" id="b-flag-copied"> copied/derived</label>
+                <label class="atom-flag-check"><input type="checkbox" id="b-flag-exception"> has-exception</label>
+                <label class="atom-flag-check"><input type="checkbox" id="b-flag-conditional"> conditional</label>
+                <label class="atom-flag-check"><input type="checkbox" id="b-flag-pinned"> pinned</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Band Mask Controls -->
+          <div class="atom-mask-panel">
+            <div class="atom-mask-top">
+              <span class="atom-ruler-title">Bitmask Controls &mdash; Toggle Bands ON / OFF</span>
+              <div class="filter-bar" style="margin: 0;">
+                <button type="button" class="filter-chip" data-mask-preset="recall-standard">Recall (Result OFF)</button>
+                <button type="button" class="filter-chip" data-mask-preset="fuzzy-cross-topic">Cross-Topic Fuzzy</button>
+                <button type="button" class="filter-chip" data-mask-preset="ternary-all">Situation + Action + Result</button>
+                <button type="button" class="filter-chip" data-mask-preset="all-raw">All 48 Bytes</button>
+              </div>
+            </div>
+            <div class="atom-mask-grid" id="atom-mask-grid">
+              <label class="atom-mask-chip atom-band-topic">
+                <input type="checkbox" data-mask-band="topic" checked>
+                <span class="atom-mask-chip-text"><strong>Topic</strong><span>0..4 · 32b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-subject">
+                <input type="checkbox" data-mask-band="subject" checked>
+                <span class="atom-mask-chip-text"><strong>Subject</strong><span>4..8 · 32b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-situation">
+                <input type="checkbox" data-mask-band="situation" checked>
+                <span class="atom-mask-chip-text"><strong>Situation</strong><span>8..20 · 96b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-action">
+                <input type="checkbox" data-mask-band="action" checked>
+                <span class="atom-mask-chip-text"><strong>Action</strong><span>20..28 · 64b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-result is-masked">
+                <input type="checkbox" data-mask-band="result">
+                <span class="atom-mask-chip-text"><strong>Result</strong><span>28..36 · 64b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-meta is-masked">
+                <input type="checkbox" data-mask-band="meta">
+                <span class="atom-mask-chip-text"><strong>Meta</strong><span>36..38 · 16b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-source is-masked">
+                <input type="checkbox" data-mask-band="source">
+                <span class="atom-mask-chip-text"><strong>Source</strong><span>38..40 · 16b</span></span>
+              </label>
+              <label class="atom-mask-chip atom-band-journal is-masked">
+                <input type="checkbox" data-mask-band="journal">
+                <span class="atom-mask-chip-text"><strong>Journal ID</strong><span>40..48 · 64b</span></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Live Hamming Summary & Match Interpretation -->
+          <div class="atom-verdict-panel" aria-live="polite">
+            <div class="atom-verdict-kpis">
+              <div class="atom-kpi">
+                <span class="atom-kpi-label">Masked Hamming Distance</span>
+                <span class="atom-kpi-val" id="cmp-total-dist">0 / 224 bits</span>
+                <span class="atom-kpi-sub" id="cmp-total-pct">0.0% bit difference across active bands</span>
+              </div>
+              <div class="atom-kpi">
+                <span class="atom-kpi-label">Fast-Lane Key Gate (0..8)</span>
+                <span class="atom-kpi-val" id="cmp-gate-status">&mdash;</span>
+                <span class="atom-kpi-sub" id="cmp-gate-sub">Topic + Subject exact check</span>
+              </div>
+              <div class="atom-kpi">
+                <span class="atom-kpi-label">Content Similarity (Ternary)</span>
+                <span class="atom-kpi-val" id="cmp-ternary-dist">&mdash;</span>
+                <span class="atom-kpi-sub" id="cmp-ternary-sub">Active Situation / Action / Result bands</span>
+              </div>
+              <div class="atom-kpi">
+                <span class="atom-kpi-label">Source Ancestry (38..40)</span>
+                <span class="atom-kpi-val" id="cmp-source-status">&mdash;</span>
+                <span class="atom-kpi-sub" id="cmp-source-sub">16-bit origin hash check</span>
+              </div>
+            </div>
+            <div class="atom-verdict-note" id="cmp-verdict-note"></div>
+          </div>
+
+          <!-- Live 48-Byte Hex Dump & Masked XOR Diff -->
+          <div class="atom-hex-panel">
+            <div class="atom-hex-head">
+              <span class="atom-ruler-title">Live 48-Byte Hex Encoding &amp; Masked XOR (A &oplus; B)</span>
+              <span class="atom-ruler-hint">Hover or click any byte cell to inspect bits &amp; ternary spots · Dimmed bytes are masked OFF</span>
+            </div>
+            <div class="atom-hex-scroll">
+              <div class="atom-hex-rows" id="atom-hex-rows"></div>
+            </div>
+            <div class="atom-byte-readout" id="atom-byte-readout">Select or hover any of the 48 byte positions above to inspect its exact binary representation and XOR popcount.</div>
+          </div>
+
+          <!-- Per-Band Hamming Breakdown Table -->
+          <div class="table-wrap" style="margin: 0;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Band</th>
+                  <th>Bytes</th>
+                  <th>Mask</th>
+                  <th>Memory A</th>
+                  <th>Memory B</th>
+                  <th>Hamming Distance</th>
+                  <th>Band Note</th>
+                </tr>
+              </thead>
+              <tbody id="cmp-band-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 6: WRITE PIPELINE & ANTI-POISONING ENFORCEMENT -->
+      <section class="section">
+        <h2 id="write-pipeline">Write Pipeline: Splitter, Validator &amp; Anti-Poisoning</h2>
+        <p>Real agent inputs range from structured host telemetry to messy plain English (such as <code>memory.write("atlas stands on the north most ridge")</code>) to LLM tool calls. To keep memory clean without requiring an LLM on the write path, every write flows through one strict, pluggable pipeline while the raw untouched text always commits directly to SQLite:</p>
+
+        <pre><code>Input (raw text + optional fields)
+  ├──► SQLite Journal (authoritative untouched bytes + provenance)
+  └──► [ Pluggable Splitter ] ──► [ Rust Validator (&lt; 5 µs) ] ──► [ 48-Byte Compiler ] ──► 48-byte Atom</code></pre>
+
+        <h3>Three Pluggable Splitter Modes</h3>
+        <div class="card-grid">
+          <div class="card">
+            <div class="card-meta"><span>Mode 01</span><span class="pill pill-live">Default · v0.1</span></div>
+            <h3>Deterministic / Zero-Model</h3>
+            <p>Uses explicit structured fields passed by the host. On untagged plain text with no fields, sets <code>Topic = 0</code>, <code>Subject = 0</code>, flips <code>flags.untagged = 1</code>, and compiles normalized tokens + bigrams straight into <code>Situation</code>.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>Mode 02</span><span class="pill pill-accent">Zero Extra Calls</span></div>
+            <h3>Caller / LLM Dual-Input</h3>
+            <p>The calling LLM supplies both structured fields (<code>topic</code>, <code>subject</code>, <code>situation</code>, <code>action</code>, <code>result</code>) and the full raw sentence in one tool call. The Rust Validator cross-checks every field against <code>text</code> before a single byte is written.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>Mode 03</span><span class="pill pill-warn">Optional Plug-in</span></div>
+            <h3>Tiny Neural Word Tagger</h3>
+            <p>A lightweight local CPU sequence tagger (~1&ndash;3 ms, BIO token spans + <code>Topic</code>/<code>Kind</code> heads) stamps labels onto existing words in the sentence&mdash;so it structurally cannot hallucinate words outside <code>text</code>. Evaluated against the zero-model baseline in Experiment 06.</p>
+          </div>
+        </div>
+
+        <pre><code>// Example: Tiny Neural Word Tagger (BIO span tagging — cannot invent words outside the input)
+Input:   "atlas    stands    on   the   north       most        ridge"
+Labels:  [SUBJECT] [ACTION]  [-]  [-]   [SITUATION] [SITUATION] [SITUATION]
+Heads:   Topic = "location" (0.94),  Kind = "observation"</code></pre>
+
+        <h3>Five Behavior Enforcement &amp; Anti-Poisoning Rules</h3>
+        <ol class="step-list">
+          <li>
+            <span class="step-num">1</span>
+            <div><strong>Host owns trust &amp; scope&mdash;LLMs cannot self-promote.</strong> Host-observed tool outcomes receive <code>proof = direct_observation</code>. Any LLM tool call to <code>.write()</code> is locked to <code>kind = note/proposal</code> and <code>proof = unverified</code>; attempts to set <code>proof = verified</code>, change <code>scope</code>, or pass <code>supersedes</code> are rejected.</div>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <div><strong>Strict Rust Validator gates every write.</strong> Enforces non-empty bounded <code>text</code>, short clean slug IDs for <code>topic</code>/<code>subject</code> (no full sentences), valid <code>Meta</code> enums, and <strong>grounding</strong>: <code>subject</code>, <code>situation</code>, <code>action</code>, and <code>result</code> tokens must appear in <code>text</code>. (<code>topic</code> is a broad category like <code>"location"</code>, so it checks slug format plus an optional host allowlist rather than verbatim presence.)</div>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <div><strong>Strict reject on bad caller params; soft abstain on low-confidence neural tags.</strong> If a caller/LLM passes an ungrounded or malformed field (e.g., <code>subject="press-b"</code> on <code>"atlas stands on the north most ridge"</code>), Cortex writes <strong>0 bytes</strong> and returns a concise error. If an optional neural splitter has low confidence on a tag, Cortex softly sets that slot to <code>0</code> (<code>untagged</code>) and keeps the full sentence compiled in <code>Situation</code>.</div>
+          </li>
+          <li>
+            <span class="step-num">4</span>
+            <div><strong>Neural converters never write raw bits directly.</strong> A neural splitter only proposes structured fields into the same Rust Validator and is stamped with <code>converter_version</code>. Because SQLite preserves untouched raw text, upgrading or fixing a converter recompiles every 48-byte atom cleanly with zero history loss.</div>
+          </li>
+          <li>
+            <span class="step-num">5</span>
+            <div><strong>Split API surface &amp; append-only history.</strong> Trusted host code uses the full structured API; LLMs receive a narrow, quarantined tool API. All writes are append-only&mdash;an unverified LLM note can never overwrite or erase a host observation.</div>
+          </li>
+        </ol>
+
+        <div class="callout">
+          <strong>Forgiving <code>.read()</code> fallback:</strong> On <code>memory.read(text="where is atlas?", topic="geography", subject="atlas")</code>, Cortex runs the fast <code>Topic + Subject</code> lane first. If it gets zero hits (e.g., stored under <code>topic="location"</code>), it automatically drops the <code>Topic</code> mask and widens to <code>Subject + Situation</code> so a slightly off topic guess on a read never hides a real memory. Full spec: <code>cortex/docs/binary-memory.md</code>.
+        </div>
+      </section>
+
+      <!-- SECTION 7: STORAGE & SEARCH ARCHITECTURE -->
+      <section class="section">
+        <h2 id="storage-and-search">Storage &amp; Search: Hot Buffer, Binary Search &amp; Bit-Split Jump</h2>
+        <p>Every <code>scope</code> owns its own isolated binary blocks and retirement side-list&mdash;private and shared scopes never share index files or memory pages. Within each scope, Cortex pairs an append-only in-RAM buffer with sorted immutable blocks so writes stay instant while reads narrow into related neighborhoods in microseconds.</p>
+
+        <pre><code>.write() ──► [ Hot Buffer (RAM, append-only) ]  ◄── immediately readable (&lt; 10 µs scan)
+                        │
+             (background flush when full, e.g. ~4,000 atoms)
+                        ▼
+             [ Sorted Immutable Block(s) (per scope, disk / mmap) ]
+               • Sorted by bytes 0..8 (Topic → Subject) for binary search
+               • Optional 6-chunk Situation jump tables at scale (Gear 2)
+               • Compact Retirement Side-List (1 bit per slot; skipped on current reads, kept for as_of)</code></pre>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-meta"><span>Fast Lane</span><span class="pill pill-accent">Binary Search (0..8)</span></div>
+            <h3>Topic &rarr; Subject Neighborhood Jump</h3>
+            <p>Because immutable blocks are sorted by leading bytes <code>0..8</code>, a query with a known <code>Topic</code> (and optionally <code>Subject</code>) binary-searches directly to the matching slice (~20 hops across 1,000,000 atoms) and runs masked XOR + <code>POPCNT</code> only over that neighborhood.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>Fuzzy Lane</span><span class="pill pill-live">6-Chunk Bit-Split Jump</span></div>
+            <h3>Multi-Index Hashing (Pigeonhole Rule)</h3>
+            <p>When <code>Topic</code> and <code>Subject</code> are omitted, <code>Situation</code> (12 B = 96 b) splits into <strong>6 chunks of 2 bytes (16 b)</strong>. Any memory within 5 bit differences across all 96 bits <em>must</em> match identically on at least 1 of the 6 chunks&mdash;jumping straight to close candidates across millions of atoms.</p>
+          </div>
+        </div>
+
+        <h3>Two-Gear Rollout (Same 48-Byte Format, Zero Rewrite)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Gear</th>
+                <th>Target Scale</th>
+                <th>Active Structures</th>
+                <th>Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Gear 1</strong> <span class="pill pill-accent">Build First</span></td>
+                <td>0 &ndash; ~100k atoms / scope</td>
+                <td>Per-scope Hot Buffer + <code>Topic &rarr; Subject</code> Sorted Blocks (binary search) + direct contiguous scan for fuzzy queries</td>
+                <td>Zero extra index overhead; a contiguous 4.8 MB scan (100k &times; 48 B) already completes in &lt; 0.5 ms on CPU.</td>
+              </tr>
+              <tr>
+                <td><strong>Gear 2</strong> <span class="pill">Auto at Scale</span></td>
+                <td>100k &ndash; 100M+ atoms</td>
+                <td>Adds the 6-chunk <code>Situation</code> jump tables alongside the exact same sorted 48-byte blocks</td>
+                <td>Keeps fuzzy cross-topic queries under 5 ms p95 at multi-million scale without changing the 48-byte atom layout.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 8: JOURNAL CONFLICT MODEL -->
+      <section class="section">
+        <h2 id="conflict-model">Journal Conflict Model: Coexisting Observations vs. Supersession</h2>
+        <p>Experiment 01 demonstrated that forcing each <code>subject</code> into one linear <code>supersedes</code> chain blocks independent agents from recording conflicting observations side by side. Cortex separates <strong>new independent observations</strong> from <strong>explicit replacements</strong>:</p>
+
+        <pre><code>1. Independent observations (supersedes = []):
+   scout    ──► "v2 worked with openssl"   [ACTIVE]
+   reviewer ──► "v3 failed with openssl"   [ACTIVE]
+   → Both save cleanly and coexist on the same subject.
+
+2. Explicit correction (supersedes = ["trial-1"]):
+   reviewer ──► replaces "trial-1" with "3 units needed"
+   → "trial-1" retires atomically; concurrent replacement fails with AlreadySuperseded.
+
+3. Conflict resolution (supersedes = ["obs-1", "obs-2"]):
+   host     ──► replaces both competing observations with one verified rule
+   → All listed target IDs retire together in one SQLite transaction.</code></pre>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-meta"><span>SQLite Enforcement</span><span class="pill pill-accent">PRIMARY KEY (scope, target_event_id)</span></div>
+            <h3>Race-Safe Link Table</h3>
+            <p>A tiny <code>event_supersedes(scope, target_event_id, by_event_id)</code> table enforces that any event can be superseded at most once per scope. Empty <code>supersedes</code> allows unlimited independent observations; non-empty lists atomically verify existence and reject stale races with <code>AlreadySuperseded</code>.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>Recall &amp; Trust</span><span class="pill pill-live">All Active Memories</span></div>
+            <h3>Visible Disagreements &amp; Host Lock</h3>
+            <p><code>.recall(subject, as_of)</code> returns <strong>all active (non-retired) events</strong> as of that commit position&mdash;surfacing conflicting observations alongside their <code>proof</code> and <code>source</code>. Only trusted Host sessions may pass <code>supersedes</code>; LLM sessions cannot retire host observations.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 9: COMPANION .SEM SEMANTIC FALLBACK SIDECAR (CRTXSEM1) -->
+      <section class="section">
+        <h2 id="semantic-sidecar">Companion <code>.sem</code> Semantic Fallback Sidecar (<code>CRTXSEM1</code>)</h2>
+        <p>The locked <strong>48-byte memory atom does not change</strong>. To rescue lexical misses on paraphrases without bloating the atom or slowing lexical scans, Cortex pairs each scope's <code>.atoms</code> file with a derived, disposable companion file, <code>&lt;db&gt;.&lt;scope_hash&gt;.sem</code>, keyed directly by the atom's <code>u64</code> <code>Journal ID</code>.</p>
+
+        <div class="kv-grid">
+          <div class="kv-item">
+            <span class="kv-label">48-Byte Atom Changes</span>
+            <strong class="kv-value">0 bytes changed</strong>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">Semantic Bands (RAM)</span>
+            <strong class="kv-value">64 B (256b Sit + 256b Act)</strong>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">Packed Record (Disk)</span>
+            <strong class="kv-value">73 B / memory</strong>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">Chance Floor Normalization</span>
+            <strong class="kv-value">128 bits &rarr; <code>0..=100</code></strong>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Segment / Field</th>
+                <th>Offset / Width</th>
+                <th>Type (LE)</th>
+                <th>Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Header · Magic &amp; Version</strong></td>
+                <td class="atom-mono-num"><code>0..12</code> · 12 B</td>
+                <td><code>[u8; 8]</code>, <code>u8</code>, <code>u8</code>, <code>u16</code></td>
+                <td>ASCII magic <code>CRTXSEM1</code>, format version <code>1</code>, reserved <code>0</code>, and <code>band_bits = 256</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Header · Cursor &amp; Model Stamp</strong></td>
+                <td class="atom-mono-num"><code>12..26 + L</code></td>
+                <td><code>i64</code>, <code>u32</code>, <code>u16</code>, UTF-8</td>
+                <td><code>indexed_through</code> SQLite position, <code>entry_count</code>, and length-prefixed <code>model_id</code> stamp (e.g., <code>potion-base-8M:e48eafe94e4dedab</code>). Any mismatch or missing file triggers an automatic clean rebuild from SQLite.</td>
+              </tr>
+              <tr>
+                <td><strong>Record · <code>journal_id</code></strong></td>
+                <td class="atom-mono-num"><code>+0..8</code> · 8 B</td>
+                <td><code>u64</code></td>
+                <td>Exact join key back to the 48-byte atom's <code>Journal ID</code> and SQLite <code>events.position</code> (records sorted ascending; direct O(1) slot lookup in RAM).</td>
+              </tr>
+              <tr>
+                <td><strong>Record · <code>flags</code></strong></td>
+                <td class="atom-mono-num"><code>+8..9</code> · 1 B</td>
+                <td><code>u8</code></td>
+                <td>Presence bitmask: <code>0x01</code> <code>SEM_HAS_SITUATION</code>, <code>0x02</code> <code>SEM_HAS_ACTION</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Record · <code>situation</code></strong></td>
+                <td class="atom-mono-num"><code>+9..41</code> · 32 B</td>
+                <td><code>[u64; 4]</code> (256 b)</td>
+                <td>Sign-binarised (<code>v[i] &gt; 0.0</code>) <code>potion-base-8M</code> embedding of normalized <code>Situation</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Record · <code>action</code></strong></td>
+                <td class="atom-mono-num"><code>+41..73</code> · 32 B</td>
+                <td><code>[u64; 4]</code> (256 b)</td>
+                <td>Sign-binarised (<code>v[i] &gt; 0.0</code>) <code>potion-base-8M</code> embedding of normalized <code>Action</code> (zeroed when absent).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-meta"><span>Chance-Floor Scoring</span><span class="pill pill-accent">128-Bit Floor</span></div>
+            <h3>Pure XOR + <code>POPCNT</code> &amp; <code>norm_semantic_bits</code></h3>
+            <p>Each band compares <code>4 &times; u64</code> words via hardware XOR + popcount (<code>hamming_256</code>). Because random independent 256-bit sign vectors average <strong>128 differing bits</strong>, <code>norm_semantic_bits(bits)</code> clamps and scales <code>0..=128</code> bits onto the same <code>0..=100</code> distance scale used by lexical <code>fetch(...)</code> cutoffs.</p>
+          </div>
+          <div class="card">
+            <div class="card-meta"><span>Lazy &amp; Disposable</span><span class="pill pill-live">Capped at Partial</span></div>
+            <h3>Zero Tax on Lexical Hits &amp; Automatic Rebuild</h3>
+            <p>Query embedding runs only when lexical 48-byte <code>fetch(...)</code> yields no host-trusted hit (<code>"no_match"</code> or <code>"unverified"</code>-only notes), keeping host lexical hits at 0&nbsp;&mu;s embedding cost. Semantic hits are flagged <code>match_kind="semantic"</code> and hard-capped at <code>tier="partial"</code> (never <code>"strong"</code>). Deleting <code>.sem</code> or swapping models cleanly backfills/rebuilds it from SQLite.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 10: APPEND-ONLY STORAGE & IMPLEMENTATION NOTES -->
+      <section class="section">
+        <h2 id="implementation-notes">Append-Only Storage &amp; Implementation Notes</h2>
+        <div class="two-col">
+          <div class="card">
+            <h3>Immutability &amp; Retirement Side-List</h3>
+            <p>Atoms are appended sequentially and never mutated or relocated. When a newer journal commit supersedes or retracts an older claim, Cortex sets a bit in a compact <strong>retirement side-list</strong> indexed by atom slot. Current queries skip retired slots; historical <code>as_of</code> queries read them intact.</p>
+          </div>
+          <div class="card">
+            <h3>Evaluation &amp; Experiment 06</h3>
+            <p>The 48-byte atom is evaluated directly against plain indexed lookups, lexical search, and optional neural encoders in <a href="experiments.html">Research &amp; Experiments (Experiment 06)</a>. Its recall fidelity, latency, and byte budget are measured on held-out tasks with similar-but-invalid choices.</p>
+          </div>
+        </div>
+        <div class="callout callout-live">
+          <strong>Strict separation of retrieval and authority:</strong> A 48-byte atom can only <em>nominate</em> candidates. Exact quantities, scope boundaries, supersession status, and execution permissions always come from the authoritative SQLite journal record pointed to by bytes <code>40..48</code>.
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span>Cortex Memory Framework · 48-Byte Memory Atom Specification</span>
+        <div class="page-footer-links">
+          <a href="architecture.html">&larr; Architecture</a>
+          <a href="experiments.html">Research &amp; Experiments &rarr;</a>
+        </div>
+      </footer>
+    </main>
+  </div>
+</div>
+</body>
+</html>

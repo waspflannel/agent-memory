@@ -1,0 +1,29 @@
+# Rust build artifacts
+/target/
+
+# Python virtual environments, bytecode, packaging, and caches
+/.venv/
+__pycache__/
+*.py[cod]
+*.pyd
+*.pdb
+*.so
+*.dylib
+*.egg-info/
+/dist/
+/build/
+/.mypy_cache/
+/.pytest_cache/
+/.ruff_cache/
+
+# Local stores, sidecars, lock files, and downloaded embedding models
+*.sqlite*
+*.atoms
+*.atoms.tmp.*
+*.sem
+*.sem.tmp.*
+*.sqlite.*.lock
+*.cortex.*.lock
+*.cortex
+/local-data/
+/models/

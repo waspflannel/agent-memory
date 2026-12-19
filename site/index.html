@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview · Cortex Documentation</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="index.html">
+          <span class="brand-mark">CX</span>
+          <span class="brand-text"><strong>Cortex</strong><span>Memory Framework</span></span>
+        </a>
+        <button class="nav-close" id="nav-close" aria-label="Close navigation">×</button>
+      </div>
+      <div class="sidebar-search">
+        <input type="search" id="site-search" placeholder="Filter sections…" aria-label="Filter sections">
+      </div>
+      <nav class="nav" aria-label="Documentation">
+        <div class="nav-group">
+          <div class="nav-label">Documentation</div>
+          <a class="nav-link" href="index.html">Overview</a>
+          <a class="nav-link" href="architecture.html">Architecture</a>
+          <a class="nav-link" href="binary-format.html">48-Byte Memory Atom</a>
+          <a class="nav-link" href="experiments.html">Research &amp; Experiments</a>
+          <a class="nav-link" href="api.html">API &amp; Prototype</a>
+        </div>
+        <div class="nav-group" id="toc-group">
+          <div class="nav-label">On this page</div>
+          <div id="page-toc"></div>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="pill">v0.1 · Prototype</span>
+        <span class="pill pill-accent">Offline-First</span>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="nav-toggle" id="nav-toggle" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb">Cortex / <span>Overview</span></div>
+        <div class="topbar-meta">Rust + Python · Zero-LLM Core</div>
+      </header>
+
+      <main class="content">
+        <header class="hero">
+          <div class="kicker">
+            <span class="status-dot live"></span>
+            <span>Embedded Long-Term Memory · Working Name · December 14, 2026</span>
+          </div>
+          <h1>Cortex</h1>
+          <p class="lead">
+            An offline, local-first, model-independent memory framework for AI agents built in Rust with a Python SDK.
+            Cortex gives agents a durable history, a compact representation of what they currently believe, and fast retrieval
+            of relevant experience—without rereading a year of conversations or waiting for an LLM to summarize every event.
+            Any agent host can be a consumer; the framework core contains zero domain-specific concepts.
+          </p>
+          <div class="kv-grid">
+            <div class="kv-item">
+              <span class="kv-label">Runtime Core</span>
+              <strong class="kv-value">Rust library + Python SDK</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Inference Requirement</span>
+              <strong class="kv-value">Zero LLMs / Zero Network</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">First Consumer</span>
+              <strong class="kv-value">Agent host (zero domain concepts in core)</strong>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">Portable Snapshot</span>
+              <strong class="kv-value mono">.cortex binary format</strong>
+            </div>
+          </div>
+          <div class="btn-row">
+            <a class="btn btn-primary" href="architecture.html">Read Architecture</a>
+            <a class="btn" href="binary-format.html">Inspect 48-Byte Memory Atom</a>
+            <a class="btn" href="api.html">Run Prototype Handoff</a>
+          </div>
+        </header>
+
+        <div class="callout callout-warn" role="note">
+          <strong>Implementation status · Prototype vs. Intended Framework.</strong>
+          <p style="margin-top:6px;">
+            <strong>What runs today:</strong> Experiment 01 ships a working Rust library and Python binding over a local
+            SQLite journal (<code>Session</code>, <code>remember</code>, <code>get</code>, <code>recall</code>, <code>history</code>)
+            that persists opaque byte payloads, enforces linear supersession chains, and recovers historical or current views
+            across restarts with no encoder, LLM, or network. Alongside it, all four foundations for the next build are locked in:
+            the <strong>48-byte Memory Atom</strong>, the <strong>Splitter &rarr; Validator &rarr; Compiler</strong> write pipeline,
+            <strong>Hot Buffer + Binary Search / Bit-Split Jump</strong> storage, and the <strong>Journal Conflict Model</strong>
+            (<code>docs/binary-memory.md</code> &amp; <code>docs/implementation-plan.md</code>).
+          </p>
+          <p style="margin-top:6px;">
+            <strong>Intended framework targets:</strong> Access control, automatic offline learning, competing claims,
+            binary similarity indexes, background consolidation, portable <code>.cortex</code> export/merge, backup/restore,
+            and all latency targets described across these docs are architecture goals—not yet implemented or measured.
+          </p>
+        </div>
+
+        <section class="section" aria-labelledby="governing-decisions">
+          <h2 id="governing-decisions">Three Governing Design Decisions</h2>
+          <p>
+            Build an embedded memory engine with an optional cognitive layer. Both must work with every model switched off.
+            Applications call one API; an LLM, when present, can use a small set of tools over that same authorized session.
+          </p>
+          <div class="card-grid">
+            <article class="card">
+              <div class="card-meta"><span>DECISION 01</span><span class="pill">Boundary</span></div>
+              <h3>Separate memory from cognition</h3>
+              <p>
+                The memory core preserves and retrieves evidence. The optional cognitive layer turns repeated observations
+                into hypotheses, reusable procedures, and questions worth investigating. The host application owns execution
+                and always decides what to do.
+              </p>
+            </article>
+            <article class="card">
+              <div class="card-meta"><span>DECISION 02</span><span class="pill">Portability</span></div>
+              <h3>Own the portable binary format &amp; retrieval indexes</h3>
+              <p>
+                Use an established transactional storage engine for local durability while keeping the live database layout
+                private. A portable <code>.cortex</code> binary file carries an explicit selection of knowledge and evidence
+                between applications and machines.
+              </p>
+            </article>
+            <article class="card">
+              <div class="card-meta"><span>DECISION 03</span><span class="pill pill-live">Zero-LLM</span></div>
+              <h3>Learn without model inference</h3>
+              <p>
+                Derive skills from typed state differences, repeated sequences, counterexamples, and independent trials.
+                Optional neural encoders and LLMs may improve fuzzy recall or propose explanations, but the offline learning
+                loop must stand on its own.
+              </p>
+            </article>
+          </div>
+          <p>
+            Because the host already knows the current goal, which tools ran, and what they returned, it records evidence
+            automatically and fetches a compact brief before asking a model to decide—saving a model round trip on routine
+            recall and preserving outcomes even when a model forgets to call a tool.
+          </p>
+        </section>
+
+        <section class="section" aria-labelledby="one-turn">
+          <h2 id="one-turn">One Turn in Cortex</h2>
+          <p>
+            Capture and recall operate on the same store across every integration—whether a developer calls the SDK directly,
+            wraps a model call with automatic capture and recall, or lets a tool-capable assistant investigate a question.
+          </p>
+
+          <div class="diagram" role="img" aria-label="One-turn Cortex data flow diagram from host observation to durable receipt, recall, decision branches, and recording the next outcome">
+            <svg viewBox="0 0 860 326" width="860" height="326" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="cx-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7aa2ff"/>
+                </marker>
+                <marker id="cx-arrow-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#949494"/>
+                </marker>
+              </defs>
+
+              <!-- Row 1: Observe -> remember -> receipt -->
+              <rect x="20" y="18" width="220" height="44" rx="6" fill="#212121" stroke="#2e2e2e"/>
+              <text x="130" y="44" text-anchor="middle" fill="#ececec" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">Host observes a change</text>
+
+              <line x1="240" y1="40" x2="318" y2="40" stroke="#7aa2ff" stroke-width="1.5" marker-end="url(#cx-arrow)"/>
+
+              <rect x="322" y="18" width="216" height="44" rx="6" fill="#2a2a2a" stroke="#7aa2ff" stroke-opacity="0.5"/>
+              <text x="430" y="44" text-anchor="middle" fill="#7aa2ff" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="600">remember(event)</text>
+
+              <line x1="538" y1="40" x2="616" y2="40" stroke="#7aa2ff" stroke-width="1.5" marker-end="url(#cx-arrow)"/>
+
+              <rect x="620" y="18" width="220" height="44" rx="6" fill="#212121" stroke="#4ade80" stroke-opacity="0.45"/>
+              <text x="730" y="44" text-anchor="middle" fill="#4ade80" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="600">durable receipt</text>
+
+              <!-- Row 2: Host supplies goal -> recall(min_commit) <- receipt -->
+              <rect x="20" y="96" width="260" height="44" rx="6" fill="#212121" stroke="#2e2e2e"/>
+              <text x="150" y="122" text-anchor="middle" fill="#ececec" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600">Host supplies goal and state</text>
+
+              <line x1="280" y1="118" x2="318" y2="118" stroke="#7aa2ff" stroke-width="1.5" marker-end="url(#cx-arrow)"/>
+
+              <rect x="322" y="96" width="216" height="44" rx="6" fill="#2a2a2a" stroke="#7aa2ff" stroke-opacity="0.5"/>
+              <text x="430" y="122" text-anchor="middle" fill="#7aa2ff" font-family="Cascadia Mono, Consolas, monospace" font-size="12.5" font-weight="600">recall(min_commit)</text>
+
+              <!-- Receipt feeds min_commit into recall -->
+              <path d="M 730 62 L 730 118 L 542 118" fill="none" stroke="#949494" stroke-width="1.5" marker-end="url(#cx-arrow-muted)"/>
+              <text x="646" y="110" text-anchor="middle" fill="#949494" font-family="Cascadia Mono, Consolas, monospace" font-size="11">commit position</text>
+
+              <!-- Evidence and exceptions pill -->
+              <line x1="430" y1="140" x2="430" y2="162" stroke="#949494" stroke-width="1.5"/>
+              <rect x="310" y="162" width="240" height="28" rx="14" fill="#2a2a2a" stroke="#2e2e2e"/>
+              <text x="430" y="180" text-anchor="middle" fill="#ececec" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="500">Evidence and exceptions</text>
+
+              <!-- Branching lines -->
+              <path d="M 430 190 L 430 206 M 150 206 L 710 206 M 150 206 L 150 218 M 430 206 L 430 218 M 710 206 L 710 218" fill="none" stroke="#949494" stroke-width="1.5"/>
+
+              <!-- Three branches -->
+              <rect x="40" y="218" width="220" height="46" rx="6" fill="#212121" stroke="#2e2e2e"/>
+              <text x="150" y="238" text-anchor="middle" fill="#ececec" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="600">Known procedure</text>
+              <text x="150" y="255" text-anchor="middle" fill="#a8a8a8" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5">Host checks live conditions</text>
+
+              <rect x="320" y="218" width="220" height="46" rx="6" fill="#212121" stroke="#fbbf24" stroke-opacity="0.45"/>
+              <text x="430" y="238" text-anchor="middle" fill="#fbbf24" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="600">Missing condition</text>
+              <text x="430" y="255" text-anchor="middle" fill="#a8a8a8" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5">Observe or wait</text>
+
+              <rect x="600" y="218" width="220" height="46" rx="6" fill="#212121" stroke="#2e2e2e"/>
+              <text x="710" y="238" text-anchor="middle" fill="#ececec" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="600">Novel decision</text>
+              <text x="710" y="255" text-anchor="middle" fill="#a8a8a8" font-family="Segoe UI, system-ui, sans-serif" font-size="11.5">Host explores, asks, or uses LLM</text>
+
+              <!-- Converge to bottom -->
+              <path d="M 150 264 L 150 278 L 710 278 L 710 264 M 430 264 L 430 290" fill="none" stroke="#949494" stroke-width="1.5" marker-end="url(#cx-arrow-muted)"/>
+
+              <rect x="260" y="292" width="340" height="28" rx="6" fill="#2a2a2a" stroke="#2e2e2e"/>
+              <text x="430" y="310" text-anchor="middle" fill="#ececec" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="500">Host records what happened next</text>
+            </svg>
+            <div class="diagram-caption">
+              Deterministic write-then-recall loop from <code>docs/CORTEX.md</code>. Passing the durable commit position as
+              <code>min_commit</code> ensures the next decision reflects the latest accepted observation.
+            </div>
+          </div>
+
+          <p>
+            The unit of learning is concrete: a useful memory describes <strong>what happened, under which conditions,
+            after which action, with what result</strong>. When a situation is novel, the host can explore, ask a person,
+            involve a model, or defer the task—and the observed outcome becomes new evidence.
+          </p>
+        </section>
+
+        <section class="section" aria-labelledby="the-promise">
+          <h2 id="the-promise">The Promise</h2>
+          <p>
+            <strong>Keep every accepted experience. Retrieve only what the next decision needs.</strong>
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th>Contract</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Remember</strong></td>
+                  <td>A durable receipt means the exact accepted payload and its provenance can be recovered after a process crash or restart, assuming intact storage that honors flushes.</td>
+                </tr>
+                <tr>
+                  <td><strong>Recall</strong></td>
+                  <td>Fetch an authorized record by ID, replay an interval, or search by situation, goal, relationship, and outcome. A similarity search may miss a record; an exact lookup must explain any gap.</td>
+                </tr>
+                <tr>
+                  <td><strong>Correct</strong></td>
+                  <td>Preserve what the agent believed at the time and why it changed its mind. Answer both “What did we know then?” and “What applies now?”</td>
+                </tr>
+                <tr>
+                  <td><strong>Learn together</strong></td>
+                  <td>Let agents contribute evidence to a shared scope while keeping private experience isolated. A discovery becomes reusable without retraining model weights.</td>
+                </tr>
+                <tr>
+                  <td><strong>Explain</strong></td>
+                  <td>Trace each recommendation to the original events, its conditions, contrary evidence, and the rule that selected it.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout">
+            <strong>What “never forget” means:</strong> No silent expiry, sampling, overwrite, or replacement of originals by
+            summaries. The guarantee starts at durable acknowledgment—applications control collection, redaction, deletion,
+            and retention before submission. Storing a URL preserves the URL; preserving content requires ingesting its bytes.
+            Perfect semantic recall is an evaluation goal, never a storage guarantee.
+          </div>
+        </section>
+
+        <section class="section" aria-labelledby="explore-docs">
+          <h2 id="explore-docs">Explore the Documentation</h2>
+          <div class="card-grid">
+            <a class="card" href="architecture.html">
+              <div class="card-meta"><span>01 · SYSTEM DESIGN</span><span class="pill">Reference</span></div>
+              <h3>Architecture</h3>
+              <p>
+                Component boundaries, record model (Event, Claim, Experience, Procedure, Question), the 7-step offline learning
+                loop, fast read/write paths, collective origin tracking, <code>.cortex</code> snapshot format, and engineering targets.
+              </p>
+              <span class="card-link-hint">architecture.html →</span>
+            </a>
+
+            <a class="card" href="binary-format.html">
+              <div class="card-meta"><span>02 · STORAGE &amp; COMPILER SPEC</span><span class="pill pill-accent">Locked Design</span></div>
+              <h3>48-Byte Memory Atom</h3>
+              <p>
+                Standardized 48-byte layout (Topic &rarr; Subject &rarr; ternary Situation/Action/Result &rarr; Meta &rarr; Source &rarr; Journal ID),
+                the <code>Splitter &rarr; Validator &rarr; Compiler</code> anti-poisoning write pipeline, and interactive byte comparator.
+              </p>
+              <span class="card-link-hint">binary-format.html →</span>
+            </a>
+
+            <a class="card" href="experiments.html">
+              <div class="card-meta"><span>03 · EVIDENCE LOG</span><span class="pill pill-live">Exp 01 Logged</span></div>
+              <h3>Research &amp; Experiments</h3>
+              <p>
+                Fixed commitments, the 14 open questions answered by building, Experiment 01 measurements on Windows x64,
+                and the December 2026 agent-memory literature synthesis.
+              </p>
+              <span class="card-link-hint">experiments.html →</span>
+            </a>
+
+            <a class="card" href="api.html">
+              <div class="card-meta"><span>04 · SDK &amp; WALKTHROUGH</span><span class="pill">Rust + Python</span></div>
+              <h3>API &amp; Prototype</h3>
+              <p>
+                Live Experiment 01 SQLite contract (<code>Session</code>, <code>remember</code>, <code>recall</code>, <code>history</code>),
+                build instructions, the runnable handoff example, and the proposed target SDK &amp; optional LLM tools.
+              </p>
+              <span class="card-link-hint">api.html →</span>
+            </a>
+          </div>
+        </section>
+
+        <section class="section" aria-labelledby="three-consumers">
+          <h2 id="three-consumers">Three Independent Consumers</h2>
+          <p>
+            To verify that Cortex remains genuinely domain-agnostic, the architecture is evaluated across three distinct
+            host applications with different observation types, time horizons, and privacy boundaries.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Consumer</th>
+                  <th>Benchmark Question</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Long-running agent host</strong></td>
+                  <td>Can one agent discover a missing prerequisite and unblock a different agent without transferring private world state?</td>
+                </tr>
+                <tr>
+                  <td><strong>Coding assistant</strong></td>
+                  <td>Can the assistant reuse a prior fix on a compatible release and reject it after the relevant dependency changes?</td>
+                </tr>
+                <tr>
+                  <td><strong>Conversational assistant</strong></td>
+                  <td>Can it recall a corrected preference, recover the older preference for a historical question, and keep another user's history private?</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="section" aria-labelledby="flagship-demo">
+          <h2 id="flagship-demo">Flagship Demonstration · A Skill Travels Between Machines</h2>
+          <p>
+            The defining experience is a fresh agent inheriting a skill from other agents, recognizing an exception they
+            discovered, and explaining its decision from the original evidence—running on a second machine, completely offline,
+            with network, LLMs, and learned encoders disabled.
+          </p>
+          <ol class="step-list">
+            <li>
+              <span class="step-num">1</span>
+              <div><strong>Discover.</strong> Independent agents try actions in a small workshop simulation. Repeated successful attempts teach Cortex that loading two units, starting machine A, and collecting output completes a job.</div>
+            </li>
+            <li>
+              <span class="step-num">2</span>
+              <div><strong>Challenge.</strong> Several agents receive copies of the same successful checkpoint while one independent trial on machine B fails with two units and later establishes that three suffice. Copied evidence is grouped by ancestry and the exception is preserved.</div>
+            </li>
+            <li>
+              <span class="step-num">3</span>
+              <div><strong>Transfer.</strong> Export the workshop scope to a <code>.cortex</code> file, stop all processes, and import it into an empty store on a second machine—then import it a second time to verify independent evidence counts remain unchanged.</div>
+            </li>
+            <li>
+              <span class="step-num">4</span>
+              <div><strong>Decide.</strong> Give a fresh agent two units with machine identity concealed. It requests the missing observation; once machine B is revealed, it obtains one more unit before starting and reuses the rest of the procedure.</div>
+            </li>
+            <li>
+              <span class="step-num">5</span>
+              <div><strong>Explain.</strong> Query why the agent waited. Return the two conflicting observations, the separating condition, the original evidence bytes, and what was known before machine B was observed.</div>
+            </li>
+            <li>
+              <span class="step-num">6</span>
+              <div><strong>Measure.</strong> Repeat with an empty store under the same action budget. Compare completed jobs, wasted actions, completion time, bytes read, peak memory, and total model calls—the offline run requires zero.</div>
+            </li>
+          </ol>
+          <blockquote>
+            The strongest result is a fresh agent that can say: <strong>“I know how to do this. I also know exactly when that method fails.”</strong>
+          </blockquote>
+        </section>
+
+        <footer class="page-footer">
+          <span>Cortex Documentation · Source: <code>cortex/docs/CORTEX.md</code>, <code>binary-memory.md</code> &amp; <code>README.md</code></span>
+          <div class="page-footer-links">
+            <a href="architecture.html">Next: Architecture →</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

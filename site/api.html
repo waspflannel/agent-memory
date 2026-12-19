@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Reference · Cortex</title>
+  <meta name="description" content="Cortex Phase 1, Hybrid fetch(...), and local semantic fallback reference: build instructions, SQLite WAL journal schema, 48-byte .atoms and CRTXSEM1 .sem sidecars, Python and Rust APIs, runnable examples, and Phase 2+ roadmap.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a class="brand" href="index.html">
+          <span class="brand-mark">CX</span>
+          <span class="brand-text"><strong>Cortex</strong><span>Memory Framework</span></span>
+        </a>
+        <button class="nav-close" id="nav-close" aria-label="Close navigation">×</button>
+      </div>
+      <div class="sidebar-search">
+        <input type="search" id="site-search" placeholder="Filter sections…" aria-label="Filter sections">
+      </div>
+      <nav class="nav" aria-label="Documentation">
+        <div class="nav-group">
+          <div class="nav-label">Documentation</div>
+          <a class="nav-link" href="index.html">Overview</a>
+          <a class="nav-link" href="architecture.html">Architecture</a>
+          <a class="nav-link" href="binary-format.html">48-Byte Memory Atom</a>
+          <a class="nav-link" href="experiments.html">Research &amp; Experiments</a>
+          <a class="nav-link active" href="api.html" aria-current="page">API &amp; Prototype</a>
+        </div>
+        <div class="nav-group" id="toc-group">
+          <div class="nav-label">On this page</div>
+          <div id="page-toc"></div>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="pill">Phase 1 · Hybrid Fetch</span>
+        <span class="pill pill-accent">Offline-First</span>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="nav-toggle" id="nav-toggle" aria-label="Open navigation">☰</button>
+        <div class="breadcrumb">Cortex / <span>API &amp; Prototype</span></div>
+        <div class="topbar-meta">Rust + Python · Zero-LLM Core</div>
+      </header>
+
+      <main class="content">
+        <section class="hero">
+          <div class="kicker">Implemented Today · Phase 1 + Hybrid fetch(...)</div>
+          <h1>API Reference</h1>
+          <p class="lead">
+            A Rust library and PyO3 Python binding (<span class="mono">cortex_memory</span>) backed by
+            an authoritative SQLite WAL journal paired with two disposable per-scope sidecars: the
+            48-byte <span class="mono">.atoms</span> (<span class="mono">CRTXIDX1</span>) lexical index
+            and the <span class="mono">.sem</span> (<span class="mono">CRTXSEM1</span>) static
+            semantic fallback index (<span class="mono">potion-base-8M</span>). Coexisting observations,
+            atomic multi-target supersession, quarantined LLM writes, raw masked Hamming probes via
+            <span class="mono">read(...)</span>, and decision-ready <span class="mono">fetch(...)</span>
+            retrieval all run locally with zero LLM calls in core.
+          </p>
+          <div class="pill-row">
+            <span class="pill pill-live">Phase 1 · Gear 1 Live</span>
+            <span class="pill pill-accent">Hybrid fetch(...) + Semantic Fallback</span>
+            <span class="pill">SQLite WAL + .atoms / .sem Sidecars</span>
+            <span class="pill">Zero LLM Calls in Core</span>
+          </div>
+        </section>
+
+        <div class="callout callout-warn">
+          <strong>What runs today (Phase 1 + Hybrid <span class="mono">fetch(...)</span>).</strong>
+          This page documents the live surface implemented in <span class="mono">src/lib.rs</span>,
+          <span class="mono">src/python.rs</span>, <span class="mono">examples/handoff.py</span>, and
+          <span class="mono">examples/binary_recall_demo.py</span>. Use synthetic data: the SQLite
+          journal is unencrypted, the host assigns scopes and identities, and anyone with filesystem
+          access to the database file can read every scope. Unshipped Phase 2+ work is separated in
+          the <a href="#roadmap">Future Roadmap</a> at the end of this page.
+        </div>
+
+        <section class="section">
+          <h2 id="quickstart">Quickstart &amp; Build</h2>
+          <p>
+            Prerequisites: a Rust toolchain, native C build tools, and Python 3.10+. Run from the
+            <span class="mono">cortex/</span> repository root. Installing the Python package uses
+            <span class="mono">maturin</span> (which enables the <span class="mono">python</span> Cargo
+            feature automatically). Use <span class="mono">--no-build-isolation</span> when
+            <span class="mono">maturin</span> is already installed in your environment, or omit it
+            (<span class="mono">pip install .</span>) to let pip fetch build dependencies. For local
+            semantic fallback, run the one-time <span class="mono">python scripts/fetch_model.py</span>
+            helper to download and SHA-256-verify <span class="mono">minishlab/potion-base-8M</span> into
+            <span class="mono">models/potion-base-8M/</span> (override the directory at runtime with
+            <span class="mono">CORTEX_MODEL_DIR</span>; if absent, sessions degrade cleanly to
+            lexical-only retrieval).
+          </p>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="kicker">Windows · PowerShell</div>
+              <h3>Python Binding &amp; Walkthroughs</h3>
+              <pre><code>python -m venv .venv
+.\.venv\Scripts\python.exe scripts\fetch_model.py
+.\.venv\Scripts\python.exe -m pip install --no-build-isolation .
+.\.venv\Scripts\python.exe examples\handoff.py
+.\.venv\Scripts\python.exe examples\handoff.py
+.\.venv\Scripts\python.exe examples\binary_recall_demo.py</code></pre>
+            </div>
+
+            <div class="card">
+              <div class="kicker">Linux · Shell</div>
+              <h3>Python Binding &amp; Walkthroughs</h3>
+              <pre><code>python -m venv .venv
+.venv/bin/python scripts/fetch_model.py
+.venv/bin/python -m pip install --no-build-isolation .
+.venv/bin/python examples/handoff.py
+.venv/bin/python examples/handoff.py
+.venv/bin/python examples/binary_recall_demo.py</code></pre>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="kicker">Rust Only &amp; Native CPU Flags</div>
+              <h3>Build Without Python</h3>
+              <p>
+                The Python binding is opt-in through the <span class="mono">python</span> Cargo feature.
+                Build the standalone Rust library with:
+              </p>
+              <pre><code>cargo build --locked</code></pre>
+              <p>
+                <span class="mono">.cargo/config.toml</span> sets
+                <span class="mono">rustflags = ["-C", "target-cpu=native"]</span> on
+                <span class="mono">x86_64-pc-windows-msvc</span> and
+                <span class="mono">x86_64-unknown-linux-gnu</span> so hardware
+                <span class="mono">POPCNT</span> and SIMD instructions compile directly into the
+                100k Hamming scan loops.
+              </p>
+            </div>
+
+            <div class="card">
+              <div class="kicker">Crate Configuration</div>
+              <h3>Cargo.toml Features &amp; Dependencies</h3>
+              <pre><code>[package]
+name = "cortex-memory"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "cortex_memory"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+pyo3 = { version = "0.30", optional = true }
+model2vec-rs = { version = "0.6.1", default-features = false, features = ["fancy-regex", "local-only"] }</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="contract">Current Contract &amp; SQLite Schema</h2>
+          <p>
+            Each <span class="mono">Session</span> opens its own SQLite connection on the local file.
+            Writes validate before opening a transaction so invalid calls touch zero bytes, then
+            serialize through SQLite using <span class="mono">BEGIN IMMEDIATE</span>
+            (<span class="mono">TransactionBehavior::Immediate</span>). Alongside SQLite, each
+            on-disk scope maintains two derived, disposable binary sidecars:
+            <span class="mono">&lt;db&gt;.&lt;scope_hash&gt;.atoms</span>
+            (<span class="mono">CRTXIDX1</span> header) storing contiguous 48-byte memory atoms and
+            retirement bits, and <span class="mono">&lt;db&gt;.&lt;scope_hash&gt;.sem</span>
+            (<span class="mono">CRTXSEM1</span> header) storing 256+256-bit sign-binarised
+            <span class="mono">potion-base-8M</span> bands keyed by <span class="mono">journal_id</span>.
+            Query embedding is strictly lazy: <span class="mono">fetch(...)</span> runs lexical
+            48-byte recall first and embeds the query only when the lexical pass returns
+            <span class="mono">"no_match"</span>. Deleting either sidecar is always safe: opening a
+            session or calling <span class="mono">rebuild_index()</span> automatically backfills a
+            missing <span class="mono">.sem</span> file and rebuilds it whenever its stamped
+            <span class="mono">model_id</span> mismatches the loaded model.
+          </p>
+
+          <h3>SQLite Configuration &amp; Schema</h3>
+          <p>
+            Opening a session configures WAL mode, full synchronization, and a 5-second busy timeout,
+            then initializes two <span class="mono">STRICT</span> tables (<span class="mono">events</span>
+            and <span class="mono">event_supersedes</span>) plus three scope-first indexes.
+          </p>
+          <pre><code>PRAGMA journal_mode = WAL;
+PRAGMA synchronous = FULL;
+PRAGMA busy_timeout = 5000;
+
+CREATE TABLE IF NOT EXISTS events (
+    position  INTEGER PRIMARY KEY,
+    scope     TEXT NOT NULL,
+    event_id  TEXT NOT NULL,
+    topic     TEXT NOT NULL DEFAULT '',
+    subject   TEXT NOT NULL DEFAULT '',
+    situation TEXT NOT NULL DEFAULT '',
+    action    TEXT NOT NULL DEFAULT '',
+    result    TEXT NOT NULL DEFAULT '',
+    meta      INTEGER NOT NULL DEFAULT 0,
+    author    TEXT NOT NULL,
+    text      TEXT NOT NULL DEFAULT '',
+    payload   BLOB NOT NULL,
+    atom      BLOB,
+    UNIQUE(scope, event_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS event_supersedes (
+    scope           TEXT NOT NULL,
+    target_event_id TEXT NOT NULL,
+    by_event_id     TEXT NOT NULL,
+    by_position     INTEGER NOT NULL,
+    PRIMARY KEY (scope, target_event_id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS scope_position  ON events(scope, position);
+CREATE INDEX IF NOT EXISTS subject_history ON events(scope, subject, position);
+CREATE INDEX IF NOT EXISTS supersedes_by   ON event_supersedes(scope, by_position);</code></pre>
+
+          <div class="card-grid">
+            <article class="card">
+              <h3>Coexistence &amp; Multi-Target <span class="mono">supersedes</span></h3>
+              <p>
+                Independent observations coexist side-by-side on the same <span class="mono">subject</span>,
+                replacing the retired linear single-head model. To retire one or more prior records,
+                pass their exact IDs in <span class="mono">supersedes=[...]</span>. Missing targets fail
+                with <span class="mono">Error::UnknownTarget</span> and concurrent races against an
+                already-retired target fail atomically with <span class="mono">Error::AlreadySuperseded</span>
+                (both map to <span class="mono">ValueError</span> in Python).
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Host <span class="mono">Session</span> vs. <span class="mono">LlmSession</span></h3>
+              <p>
+                <span class="mono">Session</span> is the trusted host handle with full metadata and
+                supersession rights. <span class="mono">LlmSession</span> is quarantined to
+                <span class="mono">kind="note"</span>, <span class="mono">proof="unverified"</span>,
+                and <span class="mono">supersedes=[]</span> with strict 100% token grounding against
+                <span class="mono">text</span>. Untrusted notes cannot shadow or retire host evidence,
+                and cannot flip host <span class="mono">fetch(...)</span> results to
+                <span class="mono">"conflicted"</span>.
+              </p>
+            </article>
+
+            <article class="card">
+              <h3>Idempotent Retries &amp; <span class="mono">ReusedId</span></h3>
+              <p>
+                Event IDs are unique within each <span class="mono">scope</span>. Retrying
+                <span class="mono">write()</span> with the exact same <span class="mono">event_id</span>,
+                normalized fields, <span class="mono">meta</span>, <span class="mono">author</span>,
+                <span class="mono">text</span>, <span class="mono">payload</span>, and sorted
+                <span class="mono">supersedes</span> set returns the original commit
+                <span class="mono">position</span>. Reusing an <span class="mono">event_id</span> with
+                any changed field fails with <span class="mono">Error::ReusedId</span>
+                (<span class="mono">ValueError</span> in Python).
+              </p>
+            </article>
+
+            <article class="card">
+              <h3><span class="mono">fetch(...)</span> vs. <span class="mono">read(...)</span></h3>
+              <p>
+                <span class="mono">fetch(...)</span> is the decision-ready retrieval API: chance-floor
+                normalized similarity, per-part <span class="mono">strong</span>/<span class="mono">partial</span>/<span class="mono">weak</span>
+                tiers, anchor-aware fixed plus trust-anchored relative cutoffs, lazy
+                <span class="mono">.sem</span> semantic fallback only on lexical
+                <span class="mono">"no_match"</span> (with hits capped at <span class="mono">"partial"</span>),
+                origin dedup with <span class="mono">support</span> count, rule+exception pinning,
+                <span class="mono">"matched"</span> / <span class="mono">"conflicted"</span> /
+                <span class="mono">"no_match"</span> status, and character-budgeted snippets with
+                <span class="mono">get(event_id)</span> zoom. <span class="mono">read(...)</span> is the
+                low-level top-K masked Hamming probe over raw 48-byte atoms.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="python-api">Python API Reference (<span class="mono">cortex_memory</span>)</h2>
+          <p>
+            Implemented in <span class="mono">src/python.rs</span> via PyO3. Both
+            <span class="mono">Session</span> and <span class="mono">LlmSession</span> are frozen
+            Python classes backed by a Rust <span class="mono">Mutex&lt;Session&gt;</span> and release
+            the Python GIL (<span class="mono">py.detach</span>) around every database and index call.
+          </p>
+
+          <h3><span class="mono">Session</span> (Trusted Host)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Signature</th>
+                  <th>Returns</th>
+                  <th>Behavior</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">Session(path, *, scope, identity)</td>
+                  <td class="mono">Session</td>
+                  <td>Opens or initializes the local SQLite journal at <span class="mono">path</span> (<span class="mono">str | PathLike</span>), syncs or rebuilds the per-scope <span class="mono">.atoms</span> sidecar, and loads, backfills, or rebuilds the per-scope <span class="mono">.sem</span> sidecar when a local semantic model is available.</td>
+                </tr>
+                <tr>
+                  <td class="mono">write(event_id, text, *, topic=None, subject=None, situation=None, action=None, result=None, kind=None, outcome=None, proof=None, supersedes=None, payload=None)</td>
+                  <td class="mono">int</td>
+                  <td>Validates, compiles a 48-byte atom (and sign-binarised semantic bands when enabled), commits the event (and any <span class="mono">supersedes</span> targets) to SQLite, and appends to the scope indexes. Defaults <span class="mono">payload</span> to UTF-8 bytes of <span class="mono">text</span>. Returns commit <span class="mono">position</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">fetch(text="", *, topic=None, subject=None, situation=None, action=None, max_results=6, max_chars=1600, snippet_chars=240, as_of=None, min_proof=None, kind=None, include_retired=False)</td>
+                  <td class="mono">FetchResponse</td>
+                  <td>Decision-ready retrieval returning status (<span class="mono">"matched"</span>, <span class="mono">"conflicted"</span>, or <span class="mono">"no_match"</span>), tiered/deduped hits, pinned exceptions, and character-budgeted snippets. Runs lexical 48-byte recall first and lazily embeds the query for <span class="mono">.sem</span> fallback only when lexical recall returns <span class="mono">"no_match"</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">read(text, *, topic=None, subject=None, situation=None, action=None, result=None, mask_result=True, limit=8, as_of=None, min_proof=None, kind=None, include_retired=False)</td>
+                  <td class="mono">list[SearchHit]</td>
+                  <td>Low-level top-K masked Hamming probe over the 48-byte atom index, dereferencing SQLite only for winning hits. Masks <span class="mono">Result</span> OFF by default so fixes and exceptions surface together.</td>
+                </tr>
+                <tr>
+                  <td class="mono">get(event_id)</td>
+                  <td class="mono">Event | None</td>
+                  <td>Exact lookup for <span class="mono">event_id</span> in this session's <span class="mono">scope</span>. Use after <span class="mono">fetch(...)</span> to zoom into full text or raw <span class="mono">payload</span> bytes.</td>
+                </tr>
+                <tr>
+                  <td class="mono">recall(subject, *, as_of=None)</td>
+                  <td class="mono">list[Event]</td>
+                  <td>Returns all active (non-superseded) events for normalized <span class="mono">subject</span> in this <span class="mono">scope</span> at or before inclusive <span class="mono">as_of</span>, ordered by ascending <span class="mono">position</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">history(subject, *, as_of=None)</td>
+                  <td class="mono">list[Event]</td>
+                  <td>Returns every event (active and retired) for normalized <span class="mono">subject</span> through inclusive <span class="mono">as_of</span>, ordered by ascending <span class="mono">position</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">rebuild_index()</td>
+                  <td class="mono">int</td>
+                  <td>Wipes the disposable in-memory and sidecar <span class="mono">.atoms</span> (and <span class="mono">.sem</span>) indexes for this scope and rebuilds them cleanly from SQLite. Returns the number of indexed atoms.</td>
+                </tr>
+                <tr>
+                  <td class="mono">sidecar_path</td>
+                  <td class="mono">str | None</td>
+                  <td>Read-only property returning the filesystem path of the per-scope <span class="mono">.atoms</span> sidecar, or <span class="mono">None</span> for in-memory SQLite databases.</td>
+                </tr>
+                <tr>
+                  <td class="mono">semantic_sidecar_path</td>
+                  <td class="mono">str | None</td>
+                  <td>Read-only property returning the filesystem path of the per-scope <span class="mono">.sem</span> (<span class="mono">CRTXSEM1</span>) sidecar, or <span class="mono">None</span> for in-memory SQLite databases.</td>
+                </tr>
+                <tr>
+                  <td class="mono">semantic_model_id</td>
+                  <td class="mono">str | None</td>
+                  <td>Read-only property returning the active model stamp (e.g., <span class="mono">"potion-base-8M:e48eafe94e4dedab"</span>) used to version the <span class="mono">.sem</span> sidecar, or <span class="mono">None</span> when no local model is loaded.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3><span class="mono">LlmSession</span> (Quarantined Untrusted Writer)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Signature</th>
+                  <th>Returns</th>
+                  <th>Behavior</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">LlmSession(path, *, scope, identity)</td>
+                  <td class="mono">LlmSession</td>
+                  <td>Opens a quarantined session bound to the host-assigned <span class="mono">scope</span> and <span class="mono">identity</span>. Cannot switch scopes or pass <span class="mono">kind</span>, <span class="mono">outcome</span>, <span class="mono">proof</span>, or <span class="mono">supersedes</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">write(event_id, text, *, topic=None, subject=None, situation=None, action=None, result=None)</td>
+                  <td class="mono">int</td>
+                  <td>Locked to <span class="mono">kind="note"</span>, <span class="mono">proof="unverified"</span>, <span class="mono">supersedes=[]</span>, and strict 100% token grounding against <span class="mono">text</span>. Ungrounded fields raise <span class="mono">ValueError</span> and write zero bytes.</td>
+                </tr>
+                <tr>
+                  <td class="mono">fetch(text="", *, topic=None, subject=None, situation=None, action=None, max_results=6, max_chars=1600, snippet_chars=240)</td>
+                  <td class="mono">FetchResponse</td>
+                  <td>Decision-ready retrieval within the host-assigned <span class="mono">scope</span>, returning budgeted snippets and status without exposing retired records or cross-scope data.</td>
+                </tr>
+                <tr>
+                  <td class="mono">read(text, *, topic=None, subject=None, limit=8)</td>
+                  <td class="mono">list[SearchHit]</td>
+                  <td>Scoped low-level masked Hamming recall over active records with <span class="mono">mask_result=True</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">get(event_id)</td>
+                  <td class="mono">Event | None</td>
+                  <td>Exact scoped lookup for <span class="mono">event_id</span> to zoom into full text when a <span class="mono">FetchHit</span> snippet is truncated.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Result Types: <span class="mono">FetchResponse</span>, <span class="mono">FetchHit</span> &amp; <span class="mono">PartBreakdown</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Type / Attribute</th>
+                  <th>Python Type</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">FetchResponse.status</td>
+                  <td class="mono">str</td>
+                  <td><span class="mono">"matched"</span>, <span class="mono">"conflicted"</span> (opposing host outcomes on the same situation/action), or <span class="mono">"no_match"</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchResponse.hits</td>
+                  <td class="mono">list[FetchHit]</td>
+                  <td>Ranked, origin-deduped, rule+exception-pinned hits within <span class="mono">max_results</span> and <span class="mono">max_chars</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchResponse.widened</td>
+                  <td class="mono">bool</td>
+                  <td><span class="mono">True</span> if any returned hit required widening past a requested <span class="mono">topic</span> or <span class="mono">subject</span> filter.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchResponse.truncated</td>
+                  <td class="mono">bool</td>
+                  <td><span class="mono">True</span> if additional passing hits were omitted due to <span class="mono">max_results</span> or <span class="mono">max_chars</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchResponse.indexed_through</td>
+                  <td class="mono">int</td>
+                  <td>Highest SQLite commit <span class="mono">position</span> reflected in the scope index at fetch time.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.event_id / position</td>
+                  <td class="mono">str / int</td>
+                  <td>Unique event identifier and store-local monotonic commit position.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.tier</td>
+                  <td class="mono">str</td>
+                  <td>Confidence tier derived from effective distance and anchor match: <span class="mono">"strong"</span>, <span class="mono">"partial"</span>, or <span class="mono">"weak"</span>. Semantic fallback hits are hard-capped at <span class="mono">"partial"</span> and never promoted to <span class="mono">"strong"</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.match_kind</td>
+                  <td class="mono">str</td>
+                  <td>Retrieval path that produced this hit: <span class="mono">"lexical"</span> (48-byte ternary SimHash) or <span class="mono">"semantic"</span> (lazy <span class="mono">.sem</span> 256+256-bit fallback triggered after lexical <span class="mono">"no_match"</span>; capped at <span class="mono">"partial"</span>).</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.similarity_pct</td>
+                  <td class="mono">int</td>
+                  <td>Chance-floor normalized similarity percentage (<span class="mono">0..100</span>).</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.kind / outcome / proof</td>
+                  <td class="mono">str</td>
+                  <td>Unpacked atom metadata (<span class="mono">observation</span>, <span class="mono">fact</span>, <span class="mono">experience</span>, <span class="mono">rule</span>, <span class="mono">exception</span>, <span class="mono">question</span>, <span class="mono">note</span>; <span class="mono">worked</span>/<span class="mono">failed</span>/<span class="mono">partial</span>/<span class="mono">unknown</span>; <span class="mono">unverified</span>/<span class="mono">direct_observation</span>/<span class="mono">multi_source</span>/<span class="mono">verified</span>).</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.support</td>
+                  <td class="mono">int</td>
+                  <td>Count of distinct non-<span class="mono">FLAG_COPIED</span> origin <span class="mono">source</span> hashes (<span class="mono">&gt;= 1</span>) in this hit's trust-matched dedup cluster.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.topic / subject / situation / action / result</td>
+                  <td class="mono">str</td>
+                  <td>Normalized structured fields stored on the winning event.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.snippet / text_truncated</td>
+                  <td class="mono">str / bool</td>
+                  <td>Character-budgeted excerpt (bounded by <span class="mono">snippet_chars</span>) and whether full <span class="mono">text</span> was clipped; call <span class="mono">get(hit.event_id)</span> to read the full record.</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.paired_with / exception_ids</td>
+                  <td class="mono">str | None / list[str]</td>
+                  <td>Cross-links pinning an exception or opposing-outcome sibling to its parent (<span class="mono">paired_with</span>) and recording any pinned child IDs omitted due to budget overflow (<span class="mono">exception_ids</span>, cueing <span class="mono">get(event_id)</span> zoom).</td>
+                </tr>
+                <tr>
+                  <td class="mono">FetchHit.why</td>
+                  <td class="mono">PartBreakdown</td>
+                  <td>Structured score explanation: <span class="mono">eff_dist</span> (<span class="mono">int</span>), <span class="mono">situation_bits</span> (<span class="mono">int</span>, widened to <span class="mono">u16</span> in Rust: <span class="mono">0..=96</span> lexical or <span class="mono">0..=256</span> semantic), <span class="mono">action_bits</span> (<span class="mono">int | None</span>, <span class="mono">Option&lt;u16&gt;</span> in Rust: <span class="mono">0..=64</span> lexical, <span class="mono">0..=256</span> semantic, or <span class="mono">None</span> when query or memory has no action), <span class="mono">topic_matched</span> (<span class="mono">bool</span>), <span class="mono">subject_matched</span> (<span class="mono">bool</span>), and <span class="mono">widened</span> (<span class="mono">bool</span>).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Result Types: <span class="mono">Event</span> &amp; <span class="mono">SearchHit</span></h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Type / Attribute</th>
+                  <th>Python Type</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">Event.position</td>
+                  <td class="mono">int</td>
+                  <td>Store-local monotonic commit position (<span class="mono">INTEGER PRIMARY KEY</span>).</td>
+                </tr>
+                <tr>
+                  <td class="mono">Event.event_id</td>
+                  <td class="mono">str</td>
+                  <td>Caller-supplied unique identifier within the session's <span class="mono">scope</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">Event.topic / subject</td>
+                  <td class="mono">str</td>
+                  <td>Normalized topic and subject tags stored on the event.</td>
+                </tr>
+                <tr>
+                  <td class="mono">Event.author</td>
+                  <td class="mono">str</td>
+                  <td>Session <span class="mono">identity</span> that committed the event.</td>
+                </tr>
+                <tr>
+                  <td class="mono">Event.text</td>
+                  <td class="mono">str</td>
+                  <td>Original natural-language text supplied to <span class="mono">write()</span>.</td>
+                </tr>
+                <tr>
+                  <td class="mono">Event.payload</td>
+                  <td class="mono">bytes</td>
+                  <td>Exact opaque byte sequence committed by the caller (defaults to UTF-8 <span class="mono">text</span>).</td>
+                </tr>
+                <tr>
+                  <td class="mono">Event.supersedes</td>
+                  <td class="mono">list[str]</td>
+                  <td>Sorted list of prior <span class="mono">event_id</span> targets retired by this commit.</td>
+                </tr>
+                <tr>
+                  <td class="mono">SearchHit.event</td>
+                  <td class="mono">Event</td>
+                  <td>Dereferenced SQLite event for this top-K <span class="mono">read(...)</span> match.</td>
+                </tr>
+                <tr>
+                  <td class="mono">SearchHit.distance</td>
+                  <td class="mono">int</td>
+                  <td>Masked Hamming bit distance over active atom fields.</td>
+                </tr>
+                <tr>
+                  <td class="mono">SearchHit.widened</td>
+                  <td class="mono">bool</td>
+                  <td><span class="mono">True</span> if a missed <span class="mono">topic</span> fast-lane slice widened to a full-scope scan.</td>
+                </tr>
+                <tr>
+                  <td class="mono">SearchHit.kind / outcome / proof</td>
+                  <td class="mono">str</td>
+                  <td>Human-readable labels unpacked from the atom's 16-bit <span class="mono">Meta</span> field.</td>
+                </tr>
+                <tr>
+                  <td class="mono">SearchHit.atom_hex</td>
+                  <td class="mono">str</td>
+                  <td>96-character lowercase hex representation of the 48-byte binary memory atom.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Benchmark Functions &amp; Exception Mapping</h3>
+          <div class="two-col">
+            <div class="card">
+              <h3>Module-Level Benchmarks</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Function</th>
+                      <th>Returns</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="mono">benchmark_gear1(count=100_000, queries=100)</td>
+                      <td><span class="mono">dict</span> with <span class="mono">count</span>, <span class="mono">build_ms</span>, <span class="mono">fast_lane_p95_ms</span>, <span class="mono">fuzzy_scan_p95_ms</span>, <span class="mono">fast_lane_hits</span>, <span class="mono">fuzzy_hits</span>.</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">benchmark_fetch(count=100_000, slice_queries=100)</td>
+                      <td><span class="mono">dict</span> running the 6-slice Experiment 06 benchmark under default <span class="mono">HybridFallback</span> (lexical paraphrases, OOV <span class="mono">no_match</span> specificity / FP rate, wrong-action traps + actionless <span class="mono">Fact</span> retention, rule+exception pairing + <span class="mono">FLAG_COPIED</span> dedup, LLM poisoning shadow, and zero-overlap synonym paraphrases) with build/memory/embed telemetry (<span class="mono">count</span>, <span class="mono">build_ms</span>, <span class="mono">atom_build_ms</span>, <span class="mono">semantic_build_ms</span>, <span class="mono">write_embed_mean_us</span>, <span class="mono">write_embed_p95_us</span>, <span class="mono">batch_embed_us_per_memory</span>, <span class="mono">atoms_ram_bytes</span>, <span class="mono">atoms_disk_bytes</span>, <span class="mono">semantic_ram_bytes</span>, <span class="mono">semantic_disk_bytes</span>, <span class="mono">model_ram_bytes</span>, <span class="mono">model_id</span>), latencies (<span class="mono">fast_lane_p95_ms</span>, <span class="mono">fuzzy_scan_p95_ms</span>, <span class="mono">fallback_anchored_p95_ms</span>, <span class="mono">fallback_widened_p95_ms</span>, <span class="mono">oov_miss_p95_ms</span>, <span class="mono">query_embed_p95_ms</span>), and recall/safety metrics (<span class="mono">paraphrase_*</span>, <span class="mono">synonym_anchored_recall_pct</span>, <span class="mono">synonym_widened_recall_pct</span>, <span class="mono">synonym_recall_pct</span>, <span class="mono">synonym_top1_pct</span>, <span class="mono">combined_paraphrase_recall_pct</span>, <span class="mono">combined_paraphrase_top1_pct</span>, <span class="mono">negative_fp_rate_pct</span>, <span class="mono">negative_no_match_pct</span>, <span class="mono">wrong_action_top1_pct</span>, <span class="mono">actionless_fact_retention_pct</span>, <span class="mono">exception_pair_retention_pct</span>, <span class="mono">copied_support_exact_pct</span>, <span class="mono">conflict_detected_pct</span>, <span class="mono">busy_subject_mean_hits</span>, <span class="mono">llm_shadow_error_pct</span>, <span class="mono">llm_fake_conflict_pct</span>, <span class="mono">top_hit_precision_pct</span>, <span class="mono">mean_hits_all</span>, <span class="mono">mean_hits_matched</span>).</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">benchmark_fetch_modes(count=100_000, slice_queries=100, seed=None)</td>
+                      <td><span class="mono">dict</span> comparing all 3 retrieval modes (<span class="mono">lexical_only</span>, <span class="mono">hybrid_fallback</span>, <span class="mono">semantic_only</span>) on the identical 6-slice domain-clustered store for <span class="mono">seed</span> (defaults to canonical <span class="mono">0xC07E5F3791A2D40B</span>), plus build/RAM/disk/embed telemetry (<span class="mono">count</span>, <span class="mono">seed</span>, <span class="mono">atom_build_ms</span>, <span class="mono">semantic_build_ms</span>, <span class="mono">write_embed_*</span>, <span class="mono">batch_embed_us_per_memory</span>, <span class="mono">atoms_*_bytes</span>, <span class="mono">semantic_*_bytes</span>, <span class="mono">model_ram_bytes</span>, <span class="mono">model_id</span>) and <span class="mono">cutoff_curve</span> (a list of <span class="mono">delta</span> sweep points carrying each point's <span class="mono">sem_fixed_max_*</span> thresholds and full mode metrics).</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>Exception Mapping</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Python</th>
+                      <th>Rust Origin</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="mono">ValueError</td>
+                      <td><span class="mono">Error::ReusedId</span>, <span class="mono">Error::UnknownTarget</span>, <span class="mono">Error::AlreadySuperseded</span>, <span class="mono">Error::Validation</span>, or invalid enum strings.</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">RuntimeError</td>
+                      <td><span class="mono">Error::Storage(rusqlite::Error)</span> or poisoned internal session mutex.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="rust-api">Rust API Reference (<span class="mono">cortex_memory</span>)</h2>
+          <p>
+            Implemented in <span class="mono">src/lib.rs</span> (with atom layout in
+            <span class="mono">src/atom.rs</span>, validation and compilation in
+            <span class="mono">src/compiler.rs</span>, local <span class="mono">potion-base-8M</span>
+            encoding and <span class="mono">.sem</span> sidecar persistence in
+            <span class="mono">src/semantic.rs</span>, and the per-scope hot buffer + sorted blocks in
+            <span class="mono">src/index.rs</span>). All fallible operations return
+            <span class="mono">Result&lt;T, Error&gt;</span> synchronously over the session's owned
+            <span class="mono">rusqlite::Connection</span>.
+          </p>
+
+          <h3><span class="mono">Session</span> Methods</h3>
+          <pre><code>impl Session {
+    pub fn open(path: impl AsRef&lt;Path&gt;, scope: &amp;str, identity: &amp;str) -&gt; Result&lt;Self, Error&gt;;
+    pub fn open_llm(path: impl AsRef&lt;Path&gt;, scope: &amp;str, identity: &amp;str) -&gt; Result&lt;Self, Error&gt;;
+
+    pub fn write(&amp;mut self, req: WriteRequest&lt;'_&gt;) -&gt; Result&lt;i64, Error&gt;;
+    pub fn fetch(&amp;mut self, query: FetchQuery&lt;'_&gt;) -&gt; Result&lt;FetchResponse, Error&gt;;
+    pub fn read(&amp;mut self, query: ReadQuery&lt;'_&gt;) -&gt; Result&lt;Vec&lt;SearchHit&gt;, Error&gt;;
+
+    pub fn get(&amp;self, event_id: &amp;str) -&gt; Result&lt;Option&lt;Event&gt;, Error&gt;;
+    pub fn recall(&amp;self, subject: &amp;str, as_of: Option&lt;i64&gt;) -&gt; Result&lt;Vec&lt;Event&gt;, Error&gt;;
+    pub fn history(&amp;self, subject: &amp;str, as_of: Option&lt;i64&gt;) -&gt; Result&lt;Vec&lt;Event&gt;, Error&gt;;
+    pub fn rebuild_index(&amp;mut self) -&gt; Result&lt;usize, Error&gt;;
+
+    pub fn set_splitter(&amp;mut self, splitter: Box&lt;dyn MemorySplitter&gt;);
+    pub fn set_allowed_topics(&amp;mut self, allowed_topics: Option&lt;HashSet&lt;String&gt;&gt;);
+
+    pub fn scope(&amp;self) -&gt; &amp;str;
+    pub fn identity(&amp;self) -&gt; &amp;str;
+    pub fn role(&amp;self) -&gt; SessionRole;
+    pub fn db_path(&amp;self) -&gt; &amp;Path;
+    pub fn sidecar_path(&amp;self) -&gt; Option&lt;&amp;Path&gt;;
+    pub fn semantic_sidecar_path(&amp;self) -&gt; Option&lt;&amp;Path&gt;;
+    pub fn semantic_model_id(&amp;self) -&gt; Option&lt;&amp;str&gt;;
+}</code></pre>
+
+          <div class="two-col">
+            <div class="card">
+              <h3><span class="mono">FetchQuery</span> &amp; <span class="mono">FetchResponse</span> Structs</h3>
+              <pre><code>#[derive(Debug, Clone)]
+pub struct FetchQuery&lt;'a&gt; {
+    pub text: &amp;'a str,
+    pub topic: Option&lt;&amp;'a str&gt;,
+    pub subject: Option&lt;&amp;'a str&gt;,
+    pub situation: Option&lt;&amp;'a str&gt;,
+    pub action: Option&lt;&amp;'a str&gt;,
+    pub max_results: usize,      // default 6
+    pub max_chars: usize,        // default 1600
+    pub snippet_chars: usize,    // default 240
+    pub as_of: Option&lt;i64&gt;,
+    pub kind_filter: Option&lt;MemoryKind&gt;,
+    pub min_proof: Option&lt;ProofLevel&gt;,
+    pub include_retired: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct FetchResponse {
+    pub status: String,          // "matched" | "conflicted" | "no_match"
+    pub hits: Vec&lt;FetchHit&gt;,
+    pub widened: bool,
+    pub truncated: bool,
+    pub indexed_through: i64,
+}</code></pre>
+            </div>
+
+            <div class="card">
+              <h3><span class="mono">FetchHit</span> &amp; <span class="mono">PartBreakdown</span> Structs</h3>
+              <pre><code>#[derive(Debug, Clone)]
+pub struct FetchHit {
+    pub event_id: String,
+    pub position: i64,
+    pub tier: String,            // "strong" | "partial" | "weak" (semantic capped at "partial")
+    pub match_kind: String,      // "lexical" | "semantic"
+    pub similarity_pct: u8,      // 0..=100
+    pub kind: String,
+    pub outcome: String,
+    pub proof: String,
+    pub support: u32,
+    pub topic: String,
+    pub subject: String,
+    pub situation: String,
+    pub action: String,
+    pub result: String,
+    pub snippet: String,
+    pub text_truncated: bool,
+    pub paired_with: Option&lt;String&gt;,
+    pub exception_ids: Vec&lt;String&gt;,
+    pub why: PartBreakdown,
+}
+
+#[derive(Debug, Clone)]
+pub struct PartBreakdown {
+    pub eff_dist: u16,
+    pub situation_bits: u16,
+    pub action_bits: Option&lt;u16&gt;,
+    pub topic_matched: bool,
+    pub subject_matched: bool,
+    pub widened: bool,
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h3><span class="mono">Event</span> &amp; <span class="mono">SearchHit</span> Structs</h3>
+              <pre><code>#[derive(Debug, Clone)]
+pub struct Event {
+    pub position: i64,
+    pub event_id: String,
+    pub topic: String,
+    pub subject: String,
+    pub author: String,
+    pub text: String,
+    pub payload: Vec&lt;u8&gt;,
+    pub supersedes: Vec&lt;String&gt;,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchHit {
+    pub event: Event,
+    pub distance: u32,
+    pub widened: bool,
+    pub kind: String,
+    pub outcome: String,
+    pub proof: String,
+    pub atom_hex: String,
+}</code></pre>
+            </div>
+
+            <div class="card">
+              <h3><span class="mono">Error</span> Enum</h3>
+              <pre><code>#[derive(Debug)]
+pub enum Error {
+    Storage(rusqlite::Error),
+    ReusedId,
+    UnknownTarget { target: String },
+    AlreadySuperseded { target: String, by: String },
+    Validation(ValidationError),
+}</code></pre>
+              <p>
+                Implements <span class="mono">std::fmt::Display</span>,
+                <span class="mono">std::error::Error</span>,
+                <span class="mono">From&lt;rusqlite::Error&gt;</span>, and
+                <span class="mono">From&lt;ValidationError&gt;</span>.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2 id="examples">Runnable Examples</h2>
+
+          <h3>Decision-Ready <span class="mono">fetch(...)</span> + <span class="mono">get(event_id)</span> Zoom</h3>
+          <p>
+            Call <span class="mono">fetch(...)</span> to get a compact, character-budgeted decision
+            brief with tier labels, support counts, conflict detection, and pinned exceptions. When a
+            snippet is clipped (<span class="mono">hit.text_truncated</span>), call
+            <span class="mono">get(hit.event_id)</span> to inspect the full verbatim record.
+          </p>
+          <pre><code>from cortex_memory import Session
+
+host = Session("local-data/build.sqlite", scope="demo", identity="host")
+
+resp = host.fetch(
+    "missing openssl headers",
+    topic="build",
+    subject="cortex",
+    max_results=6,
+    max_chars=1600,
+    snippet_chars=240,
+)
+
+if resp.status == "no_match":
+    print("No relevant memory found.")
+else:
+    print(f"status={resp.status} widened={resp.widened} indexed_through={resp.indexed_through}")
+    for hit in resp.hits:
+        print(
+            f"  [{hit.match_kind}/{hit.tier} {hit.similarity_pct}%] {hit.event_id} "
+            f"({hit.kind}/{hit.outcome}/{hit.proof}, support={hit.support}): {hit.snippet}"
+        )
+        if hit.exception_ids:
+            print(f"    pinned exceptions: {hit.exception_ids}")
+        if hit.text_truncated:
+            full = host.get(hit.event_id)
+            print(f"    full text ({len(full.text)} chars): {full.text}")</code></pre>
+
+          <h3>Coexistence, Multi-Target Supersession &amp; Handoff (<span class="mono">examples/handoff.py</span>)</h3>
+          <p>
+            Run <span class="mono">examples/handoff.py</span> twice against the same file
+            (<span class="mono">local-data/handoff-v2.sqlite</span> by default). Two workers
+            (<span class="mono">scout</span> and <span class="mono">observer</span>) write coexisting
+            observations on <span class="mono">workshop/press-b/input-units</span>,
+            <span class="mono">reviewer</span> retires both atomically with
+            <span class="mono">supersedes=["trial-1", "trial-2"]</span>, and a second process verifies
+            idempotent retry and point-in-time <span class="mono">as_of</span> recall.
+          </p>
+          <pre><code>from pathlib import Path
+from cortex_memory import Session
+
+path = Path("local-data/handoff-v2.sqlite")
+subject = "workshop/press-b/input-units"
+scout = Session(path, scope="workshop", identity="scout")
+observer = Session(path, scope="workshop", identity="observer")
+reviewer = Session(path, scope="workshop", identity="reviewer")
+
+if not scout.recall(subject):
+    scout.write(
+        "trial-1",
+        "workshop press-b input units measured at 2 on cold start",
+        topic="workshop",
+        subject=subject,
+        kind="observation",
+        outcome="partial",
+        proof="direct_observation",
+        payload=b"2",
+    )
+    observer.write(
+        "trial-2",
+        "workshop press-b input units measured at 3 on warm run",
+        topic="workshop",
+        subject=subject,
+        kind="observation",
+        outcome="worked",
+        proof="direct_observation",
+        payload=b"3",
+    )
+    # Both observations coexist until explicitly retired together:
+    assert [e.event_id for e in scout.recall(subject)] == ["trial-1", "trial-2"]
+
+    reviewer.write(
+        "trial-3",
+        "workshop press-b input units calibrated to 3 after warm-up check",
+        topic="workshop",
+        subject=subject,
+        kind="fact",
+        outcome="worked",
+        proof="verified",
+        supersedes=["trial-1", "trial-2"],
+        payload=b"3",
+    )
+
+first = scout.get("trial-1")
+second = scout.get("trial-2")
+assert [e.event_id for e in scout.recall(subject, as_of=first.position)] == ["trial-1"]
+assert [e.event_id for e in scout.recall(subject, as_of=second.position)] == ["trial-1", "trial-2"]
+assert [e.event_id for e in scout.recall(subject)] == ["trial-3"]
+assert len(scout.history(subject)) == 3</code></pre>
+
+          <h3>Full Phase 1 Verification (<span class="mono">examples/binary_recall_demo.py</span>)</h3>
+          <p>
+            <span class="mono">examples/binary_recall_demo.py</span> exercises eight end-to-end
+            scenarios in one run:
+          </p>
+          <ul class="check-list">
+            <li><span class="check-mark">01</span><span><strong>Conflict coexistence &amp; masked recall:</strong> writes a working fix (<span class="mono">openssl-fix-v2</span>) and an exception (<span class="mono">openssl-exc-v3</span>) on the same subject and verifies <span class="mono">mask_result=True</span> returns both together.</span></li>
+            <li><span class="check-mark">02</span><span><strong>Untagged write &amp; forgiving widening:</strong> stores a plain-text sentence with no topic/subject and recovers it with <span class="mono">widened=True</span> when a <span class="mono">topic</span> guess misses.</span></li>
+            <li><span class="check-mark">03</span><span><strong>Anti-poisoning boundary:</strong> confirms <span class="mono">LlmSession.write()</span> rejects an ungrounded <span class="mono">subject</span> with <span class="mono">ValueError</span> (writing 0 bytes) and quarantines accepted notes to <span class="mono">kind="note"</span> / <span class="mono">proof="unverified"</span>.</span></li>
+            <li><span class="check-mark">04</span><span><strong>Concurrent supersession race:</strong> starts two threads racing on <span class="mono">supersedes=["trial-1"]</span>; exactly one commits and the loser fails atomically with <span class="mono">AlreadySuperseded</span>.</span></li>
+            <li><span class="check-mark">05</span><span><strong>Disposable index rebuild:</strong> deletes the <span class="mono">.atoms</span> sidecar on disk, runs <span class="mono">rebuild_index()</span>, and asserts byte-identical search hits and distances.</span></li>
+            <li><span class="check-mark">06</span><span><strong>Gear 1 latency check:</strong> runs <span class="mono">benchmark_gear1(count=100_000, queries=100)</span> and verifies sub-5 ms p95 latency on both fast-lane slices and full-scope fuzzy scans.</span></li>
+            <li><span class="check-mark">07</span><span><strong>Hybrid <span class="mono">fetch(...)</span>:</strong> verifies conflict pairing (<span class="mono">status="conflicted"</span> with <span class="mono">paired_with</span>), origin dedup <span class="mono">support</span> across distinct hosts, anti-poisoning (unverified LLM note neither shadows host rule nor fakes conflict), <span class="mono">no_match</span> abstention, and clipped-snippet <span class="mono">get(event_id)</span> zoom.</span></li>
+            <li><span class="check-mark">08</span><span><strong>Semantic fallback &amp; <span class="mono">.sem</span> lifecycle:</strong> verifies zero-overlap synonym recall (<span class="mono">match_kind="semantic"</span>, hard-capped at <span class="mono">tier="partial"</span>), wrong-action trap demotion, lexical hits staying <span class="mono">match_kind="lexical"</span> / <span class="mono">tier="strong"</span>, OOV <span class="mono">no_match</span> abstention, and automatic <span class="mono">.sem</span> backfill after deletion plus rebuild on <span class="mono">model_id</span> mismatch.</span></li>
+          </ul>
+        </section>
+
+        <section class="section">
+          <h2 id="roadmap">Future Roadmap (Phase 2+)</h2>
+          <p>
+            Phase 1 (coexisting journal, 48-byte memory atoms, <span class="mono">LlmSession</span>
+            quarantine, <span class="mono">read(...)</span>, and hybrid <span class="mono">fetch(...)</span>)
+            is implemented today. The remaining items from <span class="mono">docs/CORTEX.md</span> and
+            <span class="mono">docs/binary-memory.md</span> are planned for later phases:
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Milestone</th>
+                  <th>Status</th>
+                  <th>Scope</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">Gear 2 · 6-Chunk Jump Tables</td>
+                  <td><span class="pill pill-warn">Phase 2 · Planned</span></td>
+                  <td>Multi-probe band hashing and chunked jump tables over sorted 48-byte atom blocks to scale beyond 1M+ memories without linear fuzzy scans.</td>
+                </tr>
+                <tr>
+                  <td class="mono">Portable .cortex Archive &amp; Export</td>
+                  <td><span class="pill pill-warn">Phase 3 · Planned</span></td>
+                  <td>Single-file, WAL-independent snapshot export/import with integrity verification and cross-machine transfer.</td>
+                </tr>
+                <tr>
+                  <td class="mono">Cognitive Consolidation &amp; Subscriptions</td>
+                  <td><span class="pill pill-warn">Phase 3+ · Planned</span></td>
+                  <td>Bounded background pattern mining, open-question tracking, and commit-cursor change subscriptions under the same scope boundary.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <footer class="page-footer">
+          <span>Sources: <span class="mono">cortex/README.md</span> · <span class="mono">src/lib.rs</span> · <span class="mono">src/python.rs</span> · <span class="mono">examples/handoff.py</span> · <span class="mono">examples/binary_recall_demo.py</span></span>
+          <div class="page-footer-links">
+            <a href="experiments.html">← Research &amp; Experiments</a>
+            <a href="index.html">Overview →</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
